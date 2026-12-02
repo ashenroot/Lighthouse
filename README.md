@@ -2,7 +2,7 @@
 
 A preparedness and threat-awareness board you run yourself. It watches public feeds for your location and shows what needs attention on one page, grouped into tabs: what is happening near you now (weather alerts, storms, floods, air quality, wildfires, airports), the infrastructure around you (power grid, fuel prices, shipping, cyber, space weather), health (hospital load, wastewater, drug shortages, recalls) and the wider world (internet outages, headlines). A daily written briefing from any source you like appears above the tabs as the **Keeper's Log**, with each section rated so you can see at a glance what matters.
 
-Nothing is hardcoded to one place. You give it a ZIP code and it works for any US location. It needs no accounts and no database, and most of it needs no API keys. A few sources use a free key you enter on the server; without one they wait quietly under a Setup line and everything else works (see [API keys](docs/keys.md)).
+Nothing is hardcoded to one place. You give it a ZIP code and it works for any US location. Anyone who opens your board can also type a ZIP code to see local data for their own place, with rate limits that keep your server and the publishers from carrying the load (see [Places and visitors](docs/places.md)). It needs no accounts and no database, and most of it needs no API keys. A few sources use a free key you enter on the server; without one they wait quietly under a Setup line and everything else works (see [API keys](docs/keys.md)).
 
 ![The board](docs/board.png)
 
@@ -27,11 +27,11 @@ Nothing is hardcoded to one place. You give it a ZIP code and it works for any U
 | Part | What it is |
 |---|---|
 | **Fresnel** (`fresnel/`) | The relay. A small Python service that fetches the feeds, decides each one's status, remembers the last good reading, and serves everything as JSON. All logic and all secrets live here. |
-| **The board** (`board/`) | A static web page (plain HTML and JavaScript, no build step). Panels are grouped into tabs, each tab shows how many of its panels are active, and the Keeper's Log stays pinned above them. It only displays what Fresnel gives it. Serve it from Fresnel or from any web host. |
+| **The board** (`board/`) | A static web page (plain HTML and JavaScript, no build step). Panels are grouped into tabs, each tab shows how many of its panels are active, and the Keeper's Log stays pinned above them. It only displays what Fresnel gives it, and has a ZIP box for looking at another place. Serve it from Fresnel or from any web host. |
 | **Keeper's Log** | A daily briefing written by something outside Lighthouse (a scheduled job, an AI assistant, a script) and delivered to Fresnel. Fresnel splits it into rated sections. |
 | **Foghorn** | Optional phone notifications through [ntfy](https://ntfy.sh) when a source turns active or the brief goes missing. |
 
-The relay and the board are deliberately separate. The board holds no secrets and makes no decisions, so it can sit on a different server than the relay, and a compromised page cannot reach anything private. API keys are kept only on the relay's server, in files only the service can read, and never appear in the config, the board or the JSON.
+The relay and the board are deliberately separate. The board holds no secrets and makes no decisions, so it can sit on a different server than the relay, and a compromised page cannot reach anything private. API keys are kept only on the relay's server, in files only the service can read, and never appear in the config, the board or the JSON. The one credential a browser holds is the optional owner token (below), which carries no more access than the relay grants it.
 
 ## Quick start
 
@@ -53,7 +53,14 @@ curl -s http://127.0.0.1:8787/v1/health
 
 The board is at `http://127.0.0.1:8787/` on that server. To reach it from your own computer, see [Hosting](docs/hosting.md). For an unattended install, a laptop trial, or a different install location, see [Install](docs/install.md).
 
-Optional: a few extra sources (EIA fuel prices and grid demand, AirNow air quality) need a free key. Get one from the link the board's Setup line shows, then on the server run `sudo fresnel key set eia` (or `airnow`). Fresnel picks it up within a minute, with no restart. Two settings are worth a look in [Sources](docs/sources.md): `balancing_authority` for the grid demand source, and a `watch` list of drugs for drug shortages.
+Optional: a few extra sources (EIA fuel prices and grid demand, AirNow air quality) need a free key. Get one from the link the board's Setup line shows, then on the server run `sudo fresnel key set eia` (or `airnow`). Fresnel picks it up within a minute, with no restart. To use the board as the owner, create a token and open the board once with it. The owner can look up any ZIP code for every placeable source, with no limits; visitors get the keyless local sources, rate limited:
+
+```
+sudo fresnel token add me --slots admin
+# then open https://your-board/#key=THE_TOKEN once; the board saves it and clears the address bar
+```
+
+Two settings are worth a look in [Sources](docs/sources.md): `balancing_authority` for the grid demand source, and a `watch` list of drugs for drug shortages.
 
 Servers with less than about 1 GB of memory should add swap before installing. See [Small servers](docs/install.md#small-servers).
 
@@ -117,6 +124,8 @@ Each panel belongs to a tab. A tab's badge counts its active panels, and the **A
 | Headlines | RSS feeds you choose (BBC and NPR by default) | never active; a stale feed shows as stale |
 
 The **Keeper's Log** (your daily brief) is pinned above the tabs and is never active; it shows your rated sections.
+
+For a visitor's ZIP, the sources that need a key or many calls (river stages, hospital load, power outages and the like) show a link to the publisher's page instead of data, and national feeds are unchanged. [Places and visitors](docs/places.md) has the full list. Your Keeper's Log and Foghorn alerts always concern your own place.
 
 A source whose data is old, or has never loaded, shows as **unknown** rather than looking fine, and a failed fetch says what failed. Every row links to the publisher's page. All thresholds are settings; see [Sources](docs/sources.md).
 
