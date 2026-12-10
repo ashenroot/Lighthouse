@@ -215,19 +215,20 @@
       return rows;
     },
     stb_rail_service(e, d) {
-      const sign = (n, unit) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}${unit}`;
-      const one = (r) => {
-        const bits = [];
-        if (r.ontime) bits.push(`on-time ${Math.round(r.ontime.value * 100)}%${r.ontime.change != null ? ` (${sign(Math.round(r.ontime.change), " pts")})` : ""}`);
-        if (r.dwell) bits.push(`dwell ${r.dwell.value.toFixed(1)} h${r.dwell.change != null ? ` (${sign(Math.round(r.dwell.change), "%")})` : ""}`);
-        if (!bits.length) return row(r.name, "No data", { url: e.source_url, tone: "unknown" });
-        const old = [r.ontime, r.dwell].filter(Boolean).every((m) => !m.current);
-        return row(r.name, bits.join(" · ") + (old ? " · older week" : ""), { url: e.source_url, tone: r.active ? "active" : null });
+      const fmt = (n, unit) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}${unit}`;
+      const cell = (m, big, unit) => {
+        if (!m) return h("span", { class: "rc" }, h("span", { class: "big" }, "—"), h("span", { class: "sub" }, "no data"));
+        const sub = m.change != null ? fmt(m.change, unit) : "not rated";
+        return h("span", { class: "rc" + (m.active ? " t-active" : "") }, h("span", { class: "big" }, big(m.value)), h("span", { class: "sub" }, m.current ? sub : `${sub} · ${m.week}`));
       };
-      const off = d.railroads.filter((r) => r.active).length;
-      const rows = [row("Freight rail", off ? `${off} of ${d.railroads.length} railroads off their ${d.baseline_weeks}-week norm` : "All railroads within their norm", { url: e.source_url, tone: off ? "active" : null })];
-      return rows.concat(quietFold("stb_rail_service", "Within their norm", "railroads", d.railroads, (r) => r.active, one),
-        [row("Rail data through", `${d.through} (${d.age_days} days ago)`, { url: e.source_url })]);
+      const one = (r) => h("a", { class: "rail-row", href: safeUrl(e.source_url), target: "_blank", rel: "noopener" },
+        h("span", { class: "nm" + (r.active ? " t-active" : "") }, r.name),
+        cell(r.ontime, (v) => `${(v * 100).toFixed(1)}%`, " pts"), cell(r.dwell, (v) => `${v.toFixed(1)} h`, "%"));
+      return [
+        h("div", { class: "rail-head", title: `Each railroad against its own ${d.baseline_weeks}-week median` }, h("span", {}, "Freight rail"), h("span", {}, "On-time"), h("span", {}, "Dwell")),
+        ...d.railroads.map(one),
+        row("Rail data through", `${d.through} (${d.age_days} days ago)`, { url: e.source_url }),
+      ];
     },
     chokepoints(e, d) {
       const pct =(v) => { const n = Math.round(v); return `${n > 0 ? "+" : ""}${n === 0 ? 0 : n}%`; };
