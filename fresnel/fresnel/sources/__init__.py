@@ -31,6 +31,7 @@ from .ioda_outages import IodaOutages
 from .river_stages import RiverStages
 from .rss_headlines import RssHeadlines
 from .spc_storm_reports import SpcStormReports
+from .stb_rail_service import StbRailService
 from .swpc_kp import SwpcKp
 from .swpc_scales import SwpcScales
 from .usgs_gauges import UsgsGauges
@@ -43,7 +44,7 @@ REGISTRY: dict[str, type[Source]] = {
         NwsAlerts, OpenFema, UsgsQuakes, FaaAirports, AviationWeather, CdcWastewater,
         FdaRecalls, CpscRecalls, CisaKev, SwpcKp, SwpcScales, NhcStorms,
         OdinOutages, Doe202c, NercAlerts, GridOperators, Chokepoints, AirQuality, NifcWildfires, FdicFailures, FederalRegister, SpcStormReports, RssHeadlines, IodaOutages, AviationForecast, SpcOutlook, EiaFuelPrices,
-    AirNowAqi, EiaGridDemand, CdcHospitalLoad, FdaDrugShortages, CbpBorderWaits, ServiceStatus,
+    AirNowAqi, EiaGridDemand, CdcHospitalLoad, FdaDrugShortages, CbpBorderWaits, StbRailService, ServiceStatus,
         # the Water panel reads in this order; river_stages comes before usgs_gauges, which leaves out gauges it already shows
         WpcRainfallOutlook, RiverStages, UsgsGauges, Drought,
     )

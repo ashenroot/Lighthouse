@@ -317,6 +317,22 @@ Goes **active** when any watched crossing has a commercial wait of at least `del
 | `max_listed` | `5` | Crossings listed, longest wait first. |
 | `max_age_minutes` | `240` | Age at which the feed counts as failed. |
 
+### `stb_rail_service` — Freight rail service (panel: Supply chain)
+
+How the Class I freight railroads (BNSF, Canadian National, CPKC, CSX, Norfolk Southern, Union Pacific) are running, from the Surface Transportation Board's Open Data Portal. The railroads report to the STB every week, and the portal republishes it a few days later. Two system-wide measures are used: on-time delivery (the share of manifest shipments delivered within 24 hours of the promised time, docket EP 787) and average terminal dwell in hours (docket EP 724). Default interval 6 hours. No key.
+
+The data is weekly and runs a week or two behind, so this is a trend signal, not a live one. Each railroad is judged against its own median of the previous `baseline_weeks` weeks, because the railroads count these measures differently and cannot be compared with each other. A railroad with fewer than six prior weeks is shown but not rated; the on-time measure only began in July 2026.
+
+Goes **active** when a railroad's newest week has on-time delivery `ontime_drop_points` or more under its norm, or terminal dwell `dwell_rise_pct` or more over it. Holiday weeks and winter storms can trigger the dwell rule. Fails visibly when the newest week ended more than `max_age_days` ago or the portal answers with something unexpected, so a stalled feed never looks like calm. A railroad that has not reported the newest week is named and never rated active.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `railroads` | all six | Railroad marks to watch: `BNSF`, `CN`, `CPKC`, `CSXT`, `NS`, `UP`. |
+| `baseline_weeks` | `12` | Prior weeks whose median is a railroad's norm. |
+| `ontime_drop_points` | `7` | Percentage points under the norm that turn on-time delivery active. |
+| `dwell_rise_pct` | `15` | Percent over the norm that turns terminal dwell active. |
+| `max_age_days` | `21` | Age of the newest week at which the data counts as failed. |
+
 ### `fda_drug_shortages` — Drug shortages (panel: Health)
 
 Current US drug shortages from the FDA's shortage database (openFDA). The database lists one record per product presentation, so records are grouped by generic drug name. The panel shows how many drugs are on the list, how many have a product unavailable or limited, which drugs were newly listed recently, and the status of every drug on your `watch` list (including "not on the shortage list", so a quiet watch is visible). Default interval 6 hours. openFDA marks this data as unvalidated; it is situational awareness, not medical guidance.

@@ -310,6 +310,34 @@ def status_feeds() -> dict:
     return out
 
 
+STB_MARKS = ["BNSF", "CN", "CPKC", "CSXT", "NS", "UP"]
+
+
+def stb_feed(ontime=None, dwell=None, last=date(2026, 10, 9), weeks=13, extra=(), lag=None):
+    """The STB Open Data Portal's records endpoint. ontime/dwell map a railroad mark to its weekly values, oldest first
+    (ending at `last`); every other railroad gets a flat 0.80 / 22.0. `extra` rows are added as they are; `lag` maps a mark to
+    how many weeks its series ends before `last`. Honours limit and offset."""
+    ontime, dwell, lag = ontime or {}, dwell or {}, lag or {}
+
+    def handler(request):
+        is_ontime = "ep-787" in request.url.path
+        mark_field = "railroad_aar_reporting_mark" if is_ontime else "railroad_mark"
+        rows = []
+        for mark in STB_MARKS:
+            values = (ontime if is_ontime else dwell).get(mark, [0.80 if is_ontime else 22.0] * weeks)
+            for i, value in enumerate(values):
+                week = last - timedelta(weeks=lag.get(mark, 0) + len(values) - 1 - i)
+                rows.append({mark_field: mark, "fact_value_analytics": value, "report_period_end_date_analytics": week.isoformat(),
+                             "report_amended_boolean": 0 if is_ontime else None})
+        rows += [dict(r) for r in extra if mark_field in r]
+        rows.sort(key=lambda r: r["report_period_end_date_analytics"], reverse=True)
+        q = request.url.params
+        offset, limit = int(q.get("offset", 0)), int(q.get("limit", 100))
+        return {"total_count": len(rows), "results": rows[offset:offset + limit]}
+
+    return handler
+
+
 def feeds() -> dict:
     return {**status_feeds(), 
         "api.weather.gov": {
@@ -408,6 +436,7 @@ def feeds() -> dict:
         "api.water.noaa.gov": lambda request: {"gauges": [dict(g) for g in GAUGES]},
         "services9.arcgis.com": _portwatch,
         "api.fdic.gov": FDIC,
+        "opendata.stb.gov": stb_feed(),
         "www.federalregister.gov": FEDREG,
         "www.spc.noaa.gov": SPC_CSV,
         "feeds.bbci.co.uk": BBC_RSS,

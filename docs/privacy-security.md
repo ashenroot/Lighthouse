@@ -34,6 +34,7 @@ Lighthouse is meant to run on a small server you control. This page says what le
 | `api.eia.gov` | Fuel prices and grid demand (need the `eia` key) | Your EIA key, your state's price region and your balancing authority code |
 | `api.ioda.inetintel.cc.gatech.edu` | Internet outages | The countries you list |
 | `aviationweather.gov` | Airport forecasts (TAF), with the weather above | The airport codes you list |
+| `opendata.stb.gov` | Freight railroad service (STB) | Nothing about you |
 | `api.fdic.gov`, `www.federalregister.gov` | Bank failures, presidential documents | Nothing about you |
 | The RSS feeds you list | Headlines | Nothing about you |
 
