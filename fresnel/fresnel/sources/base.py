@@ -22,6 +22,14 @@ class KeyRejected(SourceError):
     """The provider refused the key (HTTP 401 or 403). The message never contains the key."""
 
 
+class RateLimited(SourceError):
+    """The provider says we have used up our allowance. `wait` is how many seconds until it renews; the relay does not ask again before then."""
+
+    def __init__(self, message: str, wait: float):
+        super().__init__(message)
+        self.wait = wait
+
+
 @dataclass
 class Context:
     client: httpx.AsyncClient

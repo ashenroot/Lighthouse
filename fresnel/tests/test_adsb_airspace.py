@@ -8,6 +8,7 @@ import pytest
 from conftest import adsb_feed, feeds, make_client
 from fresnel.config import SourceCfg
 from fresnel.relay import Relay
+from fresnel.sources.adsb_airspace import AdsbAirspace
 
 LAT, LON = 39.1012, -94.5783  # the configured place; the relay publishes it rounded to 39.1, -94.6
 
@@ -94,7 +95,7 @@ def circling(t, hex="c0ffee", alt=1800, r=1.0):
 
 
 async def orbit(config, clock, minutes, rows_at, **params):
-    config.sources["adsb_airspace"] = SourceCfg(params=params) if params else SourceCfg()
+    config.sources["adsb_airspace"] = SourceCfg(interval=60, params=params)  # the loiter clock counts real time, so poll as fast as the test steps
     current = {"t": 0}
     data = feeds()
     data["api.adsb.lol"] = adsb_feed(lambda req: rows_at(current["t"]), clock=clock)
@@ -200,3 +201,20 @@ async def test_each_aircraft_says_which_status_lines_it_counts_toward(config, cl
     by_call = {a["i"]: a["tags"] for a in env["data"]["aircraft"]}
     assert by_call == {0: ["7700", "low"], 1: ["flag"], 2: ["low"], 3: []}
     assert sorted(e["key"] for e in env["data"]["emergencies"]) == ["7700", "flag"]
+
+
+@pytest.mark.asyncio
+async def test_a_rate_limit_is_waited_out_and_shown_as_unknown(config, clock):
+    import httpx
+    data = feeds()
+    data["api.adsb.lol"] = lambda request: httpx.Response(429, headers={"x-ratelimit-reset": "600"})
+    relay = Relay(config, client=make_client(data=data), now=clock)
+    await relay.refresh("adsb_airspace")
+    env = relay.envelope("adsb_airspace")
+    assert env["status"] == "unknown" and "request limit is used up; asking again in 10 min" in relay.states["adsb_airspace"].error
+    assert relay._recheck["adsb_airspace"] == 630
+
+
+def test_the_default_rate_stays_under_the_providers_daily_allowance(config):
+    interval = AdsbAirspace.default_interval
+    assert 86400 / interval <= 400  # adsb.lol allows 500 a day per address

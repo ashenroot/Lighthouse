@@ -1,6 +1,6 @@
 """Overhead aircraft (adsb.lol community ADS-B feed, no key).
 
-One request a minute for the aircraft around the configured place, from adsb.lol, a free community aggregator of volunteer
+One request every four minutes for the aircraft around the configured place, from adsb.lol, a free community aggregator of volunteer
 ADS-B receivers. It has no SLA and may add limits or a key later, so the source is "fragile": a failed or stale fetch shows
 as unknown, never as an empty sky. The panel draws a `width_nm` by `height_nm` window of map centred on the same rounded
 coordinates the relay publishes (about 11 km), so it cannot reveal an exact address, and lists every aircraft in it with
@@ -18,7 +18,7 @@ from __future__ import annotations
 from math import atan2, ceil, cos, degrees, hypot, radians
 
 from .. import basemap
-from .base import Result, Source, SourceError
+from .base import RateLimited, Result, Source, SourceError
 
 URL = "https://api.adsb.lol/v2/lat/{lat}/lon/{lon}/dist/{dist}"
 PAGE = "https://adsb.lol/"
@@ -51,7 +51,7 @@ class AdsbAirspace(Source):
     panel = "airspace"
     page = PAGE
     tier = "fragile"
-    default_interval = 60
+    default_interval = 240  # adsb.lol answers 500 requests a day per address; this is 360 a day and leaves room for your own tests
     # The owner's place only: a visitor's ZIP does not make this feed fetch for their place.
     place = "admin"
     # width_nm, height_nm: the window of map, in nautical miles. low_ft: altitude (feet above sea level, so add your
@@ -89,6 +89,12 @@ class AdsbAirspace(Source):
         lat0, lon0 = loc.public_lat, loc.public_lon
         query = min(MAX_QUERY_NM, ceil(hypot(width, height) / 2))
         resp = await self.ctx.client.get(URL.format(lat=lat0, lon=lon0, dist=query), headers={"Accept": "application/json"})
+        if resp.status_code == 429:
+            try:
+                wait = float(resp.headers.get("x-ratelimit-reset") or resp.headers.get("retry-after") or 900)
+            except ValueError:
+                wait = 900.0
+            raise RateLimited(f"adsb.lol's request limit is used up; asking again in {max(1, round(wait / 60))} min", wait)
         resp.raise_for_status()
         body = resp.json()
         rows = body["ac"] if isinstance(body, dict) else None

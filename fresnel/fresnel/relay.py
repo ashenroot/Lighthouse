@@ -30,7 +30,7 @@ from .envelope import (
 from .push import validate_payload
 from .keys import KEYS, KeyFormatError, load_key
 from .sources import REGISTRY, Context
-from .sources.base import KeyRejected, SourceError
+from .sources.base import KeyRejected, RateLimited, SourceError
 from .places import Places
 from .store import Store
 from .tokens import TokenStore
@@ -42,6 +42,9 @@ RECHECK_REJECTED = 300  # seconds before trying again after a provider refuses a
 RECHECK_MISSING = 60
 RETRY_FIRST = 300  # seconds before the first retry of a slow source that failed
 RETRY_CAP = 1800   # a slow source that keeps failing is retried at least this often
+
+
+MAX_RATE_WAIT = 6 * 3600  # never wait longer than this on a provider's say-so
 
 
 def failure_wait(interval: float, failures: int) -> float:
@@ -167,6 +170,8 @@ class Relay:
             self.metrics.fetch(sid, False)
             if isinstance(exc, KeyRejected):
                 self._recheck[sid] = RECHECK_REJECTED
+            elif isinstance(exc, RateLimited):
+                self._recheck[sid] = min(exc.wait + 30, MAX_RATE_WAIT)
             else:
                 self._recheck.pop(sid, None)
         else:
