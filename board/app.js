@@ -382,7 +382,7 @@
           link.bind(g, a.i);
           svg.append(g);
         });
-        const credit = h("a", { class: "map-credit", href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, s.map.attribution);
+        const credit = h("a", { class: "map-credit below", href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, s.map.attribution);
         return h("div", { class: "map-wrap" }, svg, credit);
       };
       const rows = d.surges.map((s) => row(`${s.series}: ${s.what}`, `${s.now} airborne · ${s.usual >= 0.5 ? "usual ~" + s.usual : "usually none"}`, { url: e.source_url, tone: "active" }));

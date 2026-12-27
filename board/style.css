@@ -225,6 +225,7 @@ a.rail-row:hover{background:#1b252c}
 .mil-map .mm *{fill:var(--rc);stroke:var(--bg);stroke-width:2.5;stroke-linejoin:round}
 .mil-map .outline{fill:none;stroke:var(--text);stroke-width:2.5;stroke-linejoin:round;opacity:.55}
 .mil .map-wrap{margin:8px 0}
+.map-credit.below{position:static;display:block;text-align:right;background:none;padding:2px 0 0}
 .mil-list{margin-top:4px}
 .mil-ac{padding:4px 6px;border-radius:6px;border-top:1px solid var(--line-soft);outline-offset:-2px}
 .mil-ac.hl,.mil-ac:hover{background:rgba(255,255,255,.07)}
