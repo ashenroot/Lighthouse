@@ -118,19 +118,35 @@ The owner is a token with the `admin` slot (`fresnel token add me --slots admin`
 
 ## `metrics`
 
-Traffic numbers for you, in the manner of a web-log report: visitors, visits, page loads, browsers, systems, devices, referrers, countries, probes for pages that do not exist, and how often each feed has failed. Read them on the board's **Traffic** tab or from `GET /v1/metrics`. Both need an owner token (the `admin` slot) and are invisible to everyone else.
+Relay usage and feed reliability for you, on the board's **Relay** tab and at `GET /v1/metrics`. Both need an owner token (the `admin` slot) and are invisible to everyone else.
 
 ```yaml
 metrics:
   enabled: true
   retention_days: 90         # daily records older than this are deleted
-  ignore_ips: []             # your own addresses or CIDR ranges, kept out of the numbers
-  country_header: CF-IPCountry   # a proxy such as Cloudflare sends the country here; without one there is no country data
 ```
 
-No address, ZIP Code or browser string is ever written down. Each request is counted into that day's record (`data/metrics/YYYY-MM-DD.json`, counts only). To tell one visitor from another the relay keeps a keyed hash of address and browser string in memory; the key is random and replaced every day. So nobody can be followed from one day to the next, a restart makes the relay forget who it saw earlier that day (a visitor may then be counted twice that day), and the files on disk cannot be turned back into addresses. Days are UTC.
+It counts what only the relay can see: API requests, ZIP lookups and which ZIPs, map tiles served, server errors, and how often each feed succeeded or failed. It does not report who visits the board. Visitors, referrers, countries and devices are better answered by an analytics service in front of the site; see [Analytics with Cloudflare](#analytics-with-cloudflare). No address or browser string is recorded, requests carrying your owner token are left out, and days are UTC.
 
-Counted as visitors: requests that open the board or poll the API from something that looks like a browser. Kept out and counted on their own line: robots (by their browser string, so uptime monitors and scanners land here), requests with your owner token, and `ignore_ips`. Page loads and referrers are only seen when Fresnel itself serves the board (`server.board_dir`); if the board is hosted elsewhere, only API use is counted. Behind a reverse proxy the visitor's address comes from `visitors.client_ip_header`, so set that correctly or every visitor will look like one.
+### Analytics with Cloudflare
+
+Put the site behind Cloudflare (orange cloud) and turn on Web Analytics for the hostname, with automatic setup. Then:
+
+1. Let the board load Cloudflare's beacon. The board's content security policy allows only its own scripts, so list the origin:
+
+   ```yaml
+   server:
+     script_src: ["https://static.cloudflareinsights.com"]
+   ```
+
+2. Tell Fresnel where the visitor's real address is. Behind Cloudflare the address your proxy sees is Cloudflare's, so without this every visitor looks like a handful of addresses and the per-address ZIP limits apply to all of them together:
+
+   ```yaml
+   visitors:
+     client_ip_header: CF-Connecting-IP
+   ```
+
+   Fresnel believes that header only from a proxy on the same machine, but the proxy passes it through from whoever connects. Allow connections to the origin only from [Cloudflare's address ranges](https://www.cloudflare.com/ips/) (a firewall rule), or anyone who reaches the origin directly can forge it.
 
 ## `http`
 

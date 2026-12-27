@@ -85,20 +85,19 @@ A basemap tile for the Airspace panel (OpenStreetMap, cached on the relay). It a
 
 ## `GET /v1/metrics`
 
-Traffic and relay health for the owner. Needs `Authorization: Bearer <token>` with the `admin` slot: `401` with no token, `403` with any other, `404` when `metrics.enabled` is false. `?days=N` sets the window (1 to `metrics.retention_days`, default 30). The response is never cached.
+Relay usage and feed reliability for the owner. Needs `Authorization: Bearer <token>` with the `admin` slot: `401` with no token, `403` with any other, `404` when `metrics.enabled` is false. `?days=N` sets the window (1 to `metrics.retention_days`, default 30). The response is never cached.
 
 ```json
 {
   "timezone": "UTC", "version": "0.1.0", "uptime_s": 400000,
-  "days": [{"day": "2026-12-27", "visitors": 41, "visits": 50, "page_loads": 82, "api_requests": 1200, "zip_lookups": 3, "tiles": 300, "bot_requests": 22, "errors": 0}],
-  "totals": {"visits": 900, "page_loads": 1500, "api_requests": 20000, "zip_lookups": 44, "tiles": 5000, "bot_requests": 900, "owner_requests": 3000, "errors": 2, "visitor_days": 790},
-  "top": {"referrers": [["(direct)", 310]], "browsers": [], "systems": [], "devices": [], "countries": [], "not_found": [["/.env", 14]]},
-  "hours": [0, 0, 0],
+  "days": [{"day": "2026-12-27", "api_requests": 1200, "zip_lookups": 3, "tiles": 300, "errors": 0}],
+  "totals": {"api_requests": 20000, "zip_lookups": 44, "tiles": 5000, "errors": 2},
+  "places": [["30301", 12]],
   "fetches": {"adsb_airspace": [1400, 40]}
 }
 ```
 
-`visitor_days` is each day's visitors added up, so someone who came on two days counts twice; the relay cannot tell, by design. `hours` is page loads by UTC hour, summed over the window. `fetches` is `[succeeded, failed]` per source for the owner's own place. See [Configuration](configuration.md#metrics) for what is counted and what is never stored.
+`places` is the ZIP Codes visitors asked about, most asked first. `fetches` is `[succeeded, failed]` per source for the owner's own place. Requests with an owner token, `/v1/health` and `/v1/metrics` are not counted. See [Configuration](configuration.md#metrics).
 
 ## `GET /v1/push/{slot}`
 

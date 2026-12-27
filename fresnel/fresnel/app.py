@@ -102,7 +102,8 @@ def create_app(config: Config, relay: Relay | None = None, start_background: boo
             response = await call_next(request)
             response.headers.setdefault(
                 "Content-Security-Policy",
-                "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+                "default-src 'self'; " + (f"script-src 'self' {' '.join(config.server.script_src)}; " if config.server.script_src else "")
+                + "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
             )
             response.headers.setdefault("X-Content-Type-Options", "nosniff")
             return response
@@ -110,23 +111,16 @@ def create_app(config: Config, relay: Relay | None = None, start_background: boo
     vcfg = config.visitors
 
     @app.middleware("http")
-    async def count_traffic(request: Request, call_next):
+    async def count_usage(request: Request, call_next):
         status = 500
         try:
             response = await call_next(request)
             status = response.status_code
             return response
         finally:
-            peer = request.client.host if request.client else None
             try:
-                address = client_address(peer, request.headers.get(vcfg.client_ip_header), vcfg.client_ip_header)
-                mc = config.metrics
-                relay.metrics.request(
-                    path=request.url.path, method=request.method, status=status, address=address,
-                    agent=request.headers.get("user-agent", ""), referrer=request.headers.get("referer", ""),
-                    host=request.headers.get("host", ""),
-                    country=request.headers.get(mc.country_header) if mc.country_header and peer in ("127.0.0.1", "::1") else None,
-                    owner=is_owner(request, relay) is True, zip_lookup=bool(request.headers.get("x-lighthouse-zip")))
+                relay.metrics.request(path=request.url.path, status=status, owner=is_owner(request, relay) is True,
+                                      zip_code=request.headers.get("x-lighthouse-zip"))
             except Exception:  # counting must never break a request
                 pass
 

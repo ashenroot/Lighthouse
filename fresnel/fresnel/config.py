@@ -92,6 +92,7 @@ class Server(Strict):
     data_dir: str = "./data"
     board_dir: str | None = None  # serve the Lighthouse board from this directory at /
     public_url: str | None = None  # where the outside world reaches this relay, used by `fresnel brief-step`
+    script_src: list[str] = Field(default_factory=list)  # extra origins the board may load scripts from, such as an analytics beacon
 
 
 class Visitors(Strict):
@@ -148,23 +149,10 @@ class PushSlot(Strict):
 
 
 class MetricsCfg(Strict):
-    """Traffic metrics for the owner (GET /v1/metrics, and the Traffic tab on the board). Counts only; no address is stored."""
+    """Relay usage and feed reliability for the owner (GET /v1/metrics, the board's Relay tab). Counts only."""
 
     enabled: bool = True
     retention_days: int = Field(default=90, ge=7, le=730)  # daily records older than this are deleted
-    ignore_ips: list[str] = Field(default_factory=list)  # your own addresses or ranges (CIDR), kept out of the numbers
-    country_header: str | None = "CF-IPCountry"  # country code a proxy such as Cloudflare adds; none when absent
-
-    @field_validator("ignore_ips")
-    @classmethod
-    def _cidrs(cls, v: list[str]) -> list[str]:
-        import ipaddress
-        for item in v:
-            try:
-                ipaddress.ip_network(item, strict=False)
-            except ValueError:
-                raise ValueError(f"ignore_ips entry {item!r} is not an address or CIDR range such as 203.0.113.0/24")
-        return v
 
 
 class Foghorn(Strict):
