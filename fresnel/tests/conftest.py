@@ -517,6 +517,7 @@ def make_client(fail: bool = False, data: dict | None = None) -> httpx.AsyncClie
 @pytest.fixture(autouse=True)
 def no_adsb_gap(monkeypatch):
     monkeypatch.setattr("fresnel.sources.adsb_airspace.GAP_S", 0.0)
+    monkeypatch.setattr("fresnel.sources.adsb_airspace._next_slot", 0.0)  # a 429 test holds the gate; restored so no later test waits
 
 
 @pytest.fixture

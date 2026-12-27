@@ -96,11 +96,17 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=$DATA
+RuntimeDirectory=lighthouse
+RuntimeDirectoryPreserve=yes
 
 [Install]
 WantedBy=multi-user.target
 UNIT
+# Both relays ask adsb.fi from this machine, which allows one request a second. A folder they share lets them take turns.
+mkdir -p /etc/systemd/system/fresnel.service.d
+printf '[Service]\nRuntimeDirectory=lighthouse\nRuntimeDirectoryPreserve=yes\n' > /etc/systemd/system/fresnel.service.d/lighthouse-gate.conf
 systemctl daemon-reload
+systemctl restart fresnel
 systemctl enable "$SERVICE" >/dev/null 2>&1
 systemctl restart "$SERVICE"
 printf 'waiting for the relay'

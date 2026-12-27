@@ -16,6 +16,8 @@ window's corners, and are named in text even when the aircraft is just outside t
 from __future__ import annotations
 
 import asyncio
+import fcntl
+import os
 import time
 from math import atan2, ceil, cos, degrees, hypot, radians
 
@@ -36,9 +38,62 @@ GAP_S = 1.2  # adsb.fi allows one request a second; every source that asks it wa
 _next_slot = 0.0
 
 
-async def throttled_get(client, url: str, **kw):
-    """GET that never starts within GAP_S of the previous adsb.fi request from this process, whichever source made it."""
+def gate_path() -> str | None:
+    """A file that relays on the same machine share, so their adsb.fi requests queue together. systemd provides the folder
+    (RuntimeDirectory=lighthouse in every unit); without it only this process's own requests are spaced."""
+    folder = os.environ.get("RUNTIME_DIRECTORY")
+    return os.path.join(folder.split(":")[0], "adsbfi.gate") if folder else None
+
+
+def _locked(path: str, change):
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o660)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)  # held for a moment; closing the file releases it
+        try:
+            current = float(os.read(fd, 32) or 0)
+        except ValueError:
+            current = 0.0
+        result, new = change(current)
+        os.lseek(fd, 0, 0)
+        os.ftruncate(fd, 0)
+        os.write(fd, repr(new).encode())
+        return result
+    finally:
+        os.close(fd)
+
+
+def reserve_slot(path: str, gap: float, now: float) -> float:
+    """The wall-clock time this request may start. The next request, from any process using the file, starts `gap` after it."""
+    def change(nxt):
+        slot = max(now, nxt)
+        return slot, slot + gap
+    return _locked(path, change)
+
+
+def hold_off(seconds: float) -> None:
+    """adsb.fi said stop: no request from any relay on this machine starts for `seconds`."""
     global _next_slot
+    _next_slot = max(_next_slot, time.monotonic() + seconds)
+    path = gate_path()
+    if path:
+        try:
+            _locked(path, lambda nxt: (None, max(nxt, time.time() + seconds)))
+        except OSError:
+            pass
+
+
+async def throttled_get(client, url: str, **kw):
+    """GET that never starts within GAP_S of the previous adsb.fi request from this machine, whichever source or relay made it."""
+    global _next_slot
+    path = gate_path()
+    if path:
+        try:
+            delay = reserve_slot(path, GAP_S, time.time()) - time.time()
+            if delay > 0:
+                await asyncio.sleep(delay)
+            return await client.get(url, **kw)
+        except OSError:
+            pass  # the gate file is unusable; fall back to spacing this process's own requests
     now = time.monotonic()
     slot = max(now, _next_slot)
     _next_slot = slot + GAP_S  # reserved before waiting, so concurrent callers queue up behind each other
@@ -135,6 +190,7 @@ class AdsbAirspace(Source):
                 wait = float(resp.headers.get("retry-after") or resp.headers.get("x-ratelimit-reset") or 60)
             except ValueError:
                 wait = 60.0
+            hold_off(wait)
             raise RateLimited(f"adsb.fi's request limit is reached; asking again in {max(1, round(wait / 60))} min", wait)
         resp.raise_for_status()
         body = resp.json()

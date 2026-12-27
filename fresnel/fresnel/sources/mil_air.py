@@ -27,7 +27,7 @@ from statistics import median
 from .. import basemap
 from ..areas import AREAS, inside, thin
 from ..icao import country
-from .adsb_airspace import clean, feed_rows, feed_seconds, label, throttled_get
+from .adsb_airspace import clean, feed_rows, feed_seconds, hold_off, label, throttled_get
 from .base import RateLimited, Result, Source, SourceError
 
 URL = "https://opendata.adsb.fi/api/v2/mil"
@@ -196,6 +196,7 @@ class MilAir(Source):
                 wait = float(resp.headers.get("retry-after") or 60)
             except ValueError:
                 wait = 60.0
+            hold_off(wait)
             raise RateLimited(f"adsb.fi's request limit is reached; asking again in {max(1, round(wait / 60))} min", wait)
         resp.raise_for_status()
         body = resp.json()

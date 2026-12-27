@@ -121,6 +121,8 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=$DATA_DIR
+RuntimeDirectory=lighthouse
+RuntimeDirectoryPreserve=yes
 
 [Install]
 WantedBy=multi-user.target

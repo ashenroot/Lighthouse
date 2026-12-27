@@ -264,3 +264,32 @@ async def test_adsb_fi_requests_from_any_source_are_spaced_apart(monkeypatch):
     client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: stamps.append(time.monotonic()) or httpx.Response(200, json={})))
     await asyncio.gather(*(mod.throttled_get(client, "https://opendata.adsb.fi/api/v2/mil") for _ in range(3)))
     assert all(b - a >= 0.18 for a, b in zip(stamps, stamps[1:]))
+
+
+def test_relays_on_one_machine_share_the_request_gate(tmp_path):
+    from fresnel.sources.adsb_airspace import reserve_slot
+    gate = str(tmp_path / "adsbfi.gate")
+    assert reserve_slot(gate, 1.2, 100.0) == 100.0  # one relay's request
+    assert reserve_slot(gate, 1.2, 100.0) == pytest.approx(101.2)  # another relay's, at the same instant, queues behind it
+    assert reserve_slot(gate, 1.2, 100.5) == pytest.approx(102.4)
+    assert reserve_slot(gate, 1.2, 200.0) == 200.0  # an idle gate does not delay anyone
+
+
+@pytest.mark.asyncio
+async def test_the_gate_file_is_used_when_systemd_provides_a_runtime_folder(tmp_path, monkeypatch):
+    import fresnel.sources.adsb_airspace as mod
+    monkeypatch.setenv("RUNTIME_DIRECTORY", str(tmp_path))
+    monkeypatch.setattr(mod, "GAP_S", 1.2)
+    monkeypatch.setattr(mod, "_next_slot", 0.0)  # hold_off below sets it; restored afterwards so no later test waits
+    slept = []
+
+    async def fake_sleep(s):
+        slept.append(s)
+    monkeypatch.setattr(mod.asyncio, "sleep", fake_sleep)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={})))
+    await mod.throttled_get(client, "https://opendata.adsb.fi/api/v2/mil")
+    await mod.throttled_get(client, "https://opendata.adsb.fi/api/v2/mil")  # a second relay, straight after
+    assert len(slept) == 1 and 0 < slept[0] <= 1.2
+    mod.hold_off(60)
+    await mod.throttled_get(client, "https://opendata.adsb.fi/api/v2/mil")
+    assert slept[-1] > 55  # told to stop: nobody asks for a minute
