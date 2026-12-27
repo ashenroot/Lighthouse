@@ -24,6 +24,7 @@ sources:
   ea_floods:
     params:
       counties: [London]      # empty for all England
+  tfl_status: {}              # London only: tube, Overground, Elizabeth line, DLR, and road disruption. Params: roads: false to leave roads out
   uk_grid: {}
   ukhsa_respiratory: {}
   fsa_alerts: {}
@@ -44,7 +45,17 @@ sources:
   ioda_outages: {}
   rss_headlines:
     params:
+      stale_days: 3
       feeds:
         - {name: BBC UK, url: "https://feeds.bbci.co.uk/news/uk/rss.xml"}
         - {name: BBC World, url: "https://feeds.bbci.co.uk/news/world/rss.xml"}
         - {name: NCSC, url: "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml", max_items: 3}
+        # Slow government feeds: they publish a few items a week, so they get longer staleness and age limits.
+        - {name: MHRA alerts, url: "https://www.gov.uk/drug-device-alerts.atom", keywords: ["Class 1", "Class 2"], max_items: 3, stale_days: 60, max_age_hours: 1440}
+        - {name: Veterinary medicines (VMD), url: "https://www.gov.uk/government/organisations/veterinary-medicines-directorate.atom",
+           keywords: [recall, suspension, shortage, safety, alert, withdraw], max_items: 3, stale_days: 60, max_age_hours: 1440}
+        - {name: Animal disease (APHA), url: "https://www.gov.uk/government/organisations/animal-and-plant-health-agency.atom",
+           keywords: [bird flu, avian influenza, bluetongue, african swine, foot-and-mouth, rabies, anthrax, notifiable, outbreak, restriction zone, prevention zone, housing order],
+           max_items: 3, stale_days: 60, max_age_hours: 1440}
+        - {name: National Crime Agency, url: "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=national-crime-agency",
+           max_items: 3, stale_days: 365, max_age_hours: 4000}

@@ -12,14 +12,14 @@
   const INTERVALS = [[0, "Off"], [1, "1m"], [5, "5m"], [15, "15m"], [30, "30m"], [60, "1h"]];
   const TITLES = {
     brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Local airspace", military: "Military aircraft", relay: "Relay", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
-    space: "Space weather", threat: "Threat level", tropical: "Tropical", cyber: "Cyber", health: "Health",
+    space: "Space weather", threat: "Threat level", transit: "Transit & roads", tropical: "Tropical", cyber: "Cyber", health: "Health",
     recalls: "Recalls", geo: "Internet outages", cloud: "Cloud & services",
   };
-  const DEFAULT_ORDER = ["brief", "threat", "local", "water", "airfire", "transport", "airspace", "military", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "geo", "headlines"];
+  const DEFAULT_ORDER = ["brief", "threat", "transit", "local", "water", "airfire", "transport", "airspace", "military", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "geo", "headlines"];
   // Tabs group the panels by theme. A panel that is in no group still appears, under "Other", so a new source is never hidden.
   // The Keeper's Log (brief) is pinned above the tabs. The "All" tab is the whole board in one page.
   const GROUPS = [
-    { id: "now", label: "Now", panels: ["threat", "local", "water", "airfire", "tropical"] },
+    { id: "now", label: "Now", panels: ["threat", "transit", "local", "water", "airfire", "tropical"] },
     { id: "aviation", label: "Aviation", panels: ["transport", "airspace", "military"] },
     { id: "relay", label: "Relay", panels: ["relay"] },
     { id: "infra", label: "Infrastructure", panels: ["grid", "supply", "finance", "federal", "cyber", "cloud", "space"] },
@@ -146,6 +146,15 @@
   });
 
   const RENDER = {
+    tfl_status(e, d) {
+      const rows = d.trouble.map((l) => row(l.name, l.status + (l.reason ? " · " + clip(l.reason, 70) : ""), { url: e.source_url, tone: "active" }));
+      if (!d.trouble.length) rows.push(row("Rail", `Good service on ${d.lines.length} lines`, { url: e.source_url, tone: "ok" }));
+      if (!d.roads_checked) return rows;
+      d.corridors.forEach((c) => rows.push(row(c.road, c.status, { url: "https://tfl.gov.uk/traffic/status", tone: "active" })));
+      if (!d.roads.length && !d.corridors.length) return rows.concat([row("Roads", "No serious disruption", { url: "https://tfl.gov.uk/traffic/status", tone: "ok" })]);
+      return rows.concat(d.roads.slice(0, 6).map((r) =>
+        row(r.closure ? "Closure" : r.level, clip(r.where, 52) + (r.category ? " · " + r.category : ""), { url: "https://tfl.gov.uk/traffic/status", tone: r.level === "Serious" || r.level === "Severe" ? "active" : null })));
+    },
     met_office_warnings(e, d) {
       if (!d.warnings.length) return [row("Met Office warnings", "None in force", { url: e.source_url, tone: "ok" })];
       return d.warnings.slice(0, 6).map((w) =>

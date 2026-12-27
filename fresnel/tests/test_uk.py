@@ -25,6 +25,24 @@ def threat_body(national="severe", ni="substantial"):
     return {"updated_at": "2026-11-13T15:02:41+00:00", "details": {"parts": [{"slug": "terrorism-threat-levels", "body": html}, {"slug": "other", "body": "x"}]}}
 
 
+def tfl_line(name, code, desc, reason=None):
+    return {"name": name, "modeName": "tube", "lineStatuses": [{"statusSeverity": code, "statusSeverityDescription": desc, **({"reason": reason} if reason else {})}]}
+
+
+def road(rid, level, closure=False, category="Works"):
+    return {"id": rid, "location": f"[A{rid}] Road", "severity": level, "category": category, "hasClosures": closure, "comments": "c"}
+
+
+def tfl(request):
+    path = request.url.path
+    if path.endswith("/Status"):
+        return [tfl_line("Central", 10, "Good Service"), tfl_line("Northern", 2, "Suspended", "Signal failure at Camden Town."),
+                tfl_line("District", 5, "Part Closure", "Engineering works."), tfl_line("Jubilee", 6, "Severe Delays")]
+    if path.endswith("/Disruption"):
+        return [road(1, "Minimal"), road(2, "Moderate", closure=True), road(3, "Moderate"), road(4, "Serious", category="Collisions")]
+    return [{"displayName": "A40", "statusSeverity": "Good"}, {"displayName": "A406 North Circular", "statusSeverity": "Serious"}]
+
+
 def uk_feeds(**over):
     syswarn = [
         {"warningType": "SO-SO TRADES", "publishTime": "2026-10-14T11:00:00Z", "warningText": "routine"},
@@ -47,6 +65,7 @@ def uk_feeds(**over):
         "/intensity": {"data": [{"intensity": {"forecast": 59, "actual": 65, "index": "low"}}]},
         "/generation": {"data": {"generationmix": [{"fuel": "wind", "perc": 65.6}, {"fuel": "gas", "perc": 15.6}]}},
         "www.gov.uk": threat_body(),
+        "api.tfl.gov.uk": tfl,
         "api.ukhsa-dashboard.data.gov.uk": ukhsa,
         "data.food.gov.uk": {"items": [
             {"title": "Pladis recalls snacks", "shortTitle": "Pladis recalls snacks", "modified": "2026-10-13T09:00:00Z", "alertURL": "https://food.gov.uk/a", "type": ["x/def/AA", "x/def/Alert"]},
@@ -63,7 +82,7 @@ def uk_config(tmp_path):
         "server": {"data_dir": str(tmp_path / "data")},
         "only_listed_sources": True,
         "visitors": {"enabled": False},
-        "sources": {sid: {} for sid in ("met_office_warnings", "ea_floods", "uk_grid", "uk_threat_level", "ukhsa_respiratory", "fsa_alerts")},
+        "sources": {sid: {} for sid in ("met_office_warnings", "ea_floods", "uk_grid", "uk_threat_level", "ukhsa_respiratory", "fsa_alerts", "tfl_status")},
     })
 
 
@@ -80,7 +99,7 @@ async def fetch(config, clock, sid, **data):
 @pytest.mark.asyncio
 async def test_a_relay_outside_the_us_runs_only_the_sources_it_lists(uk_config, clock):
     r = Relay(uk_config, client=make_client(data=uk_feeds()), now=clock)
-    assert set(r.sources) == {"met_office_warnings", "ea_floods", "uk_grid", "uk_threat_level", "ukhsa_respiratory", "fsa_alerts"}
+    assert set(r.sources) == {"met_office_warnings", "ea_floods", "uk_grid", "uk_threat_level", "ukhsa_respiratory", "fsa_alerts", "tfl_status"}
     snap = r.snapshot()
     assert snap["zip_lookup"] is False and snap["location"]["country"] == "GB" and snap["location"]["state"] is None
 
@@ -169,3 +188,23 @@ async def test_food_alerts_inside_the_window_and_action_alerts_are_active(uk_con
     assert (await fetch(uk_config, clock, "fsa_alerts"))["status"] == "active"
     uk_config.sources["fsa_alerts"] = SourceCfg(params={"active_kinds": ["AA"], "active_days": 0})
     assert (await fetch(uk_config, clock, "fsa_alerts"))["status"] == "nominal"  # issued yesterday, so outside a window of zero days
+
+
+@pytest.mark.asyncio
+async def test_london_transport_counts_only_real_disruption_not_planned_works(uk_config, clock):
+    env = await fetch(uk_config, clock, "tfl_status")
+    d = env["data"]
+    assert env["status"] == "active" and env["summary"] == "2 of 4 lines disrupted; 2 serious road disruptions"
+    assert [l["name"] for l in d["trouble"]] == ["Northern", "Jubilee"] and d["trouble"][0]["reason"].startswith("Signal failure")
+    assert [(r["id"], r["closure"]) for r in d["roads"]] == [(4, False), (2, True)]  # serious first; a moderate disruption with a closure is listed; plain moderate works are not
+    assert d["corridors"] == [{"road": "A406 North Circular", "status": "Serious"}]
+
+
+@pytest.mark.asyncio
+async def test_london_transport_quiet_day_and_roads_switch(uk_config, clock):
+    quiet = lambda request: ([tfl_line("Central", 10, "Good Service"), tfl_line("District", 5, "Part Closure")] if request.url.path.endswith("/Status") else [])
+    env = await fetch(uk_config, clock, "tfl_status", **{"api.tfl.gov.uk": quiet})
+    assert env["status"] == "nominal" and env["summary"] == "Good service on 2 lines; no serious road disruption"
+    uk_config.sources["tfl_status"] = SourceCfg(params={"roads": False})
+    env = await fetch(uk_config, clock, "tfl_status")
+    assert env["summary"] == "2 of 4 lines disrupted" and env["data"]["roads"] == []

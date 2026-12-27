@@ -103,6 +103,7 @@ A relay set up for Great Britain (see [Running outside the US](docs/configuratio
 | Panel | Feeds | Turns active when |
 |---|---|---|
 | Threat level | UK national terrorism threat level, from GOV.UK | the level reaches the one you set (default critical; the panel always shows the current level) |
+| Transit & roads | TfL line status (tube, Overground, Elizabeth line, DLR) and road disruption, for London | a line closed, suspended or running severe delays, or serious road disruption |
 | Local | Met Office weather warnings | an amber or red warning (or a warning with no stated colour) |
 | Water | Environment Agency flood warnings (England) | a flood warning or severe flood warning (alerts are listed, not flagged) |
 | Power grid | Elexon system warnings, carbon intensity and generation mix | a serious system notice (margin, demand control, emergency) in the last 12 hours |

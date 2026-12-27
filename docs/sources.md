@@ -667,6 +667,18 @@ Environment Agency flood warnings and alerts for England (Scotland, Wales and No
 | `active_max_level` | `2` | `1` severe warning only, `2` warnings too, `3` alerts too. |
 | `max_items` | `25` | Most areas listed. |
 
+### `tfl_status` — London transport and roads (panel: Transit & roads)
+
+Transport for London line status for the tube, Overground, Elizabeth line and DLR, plus road disruption across London. Default interval 5 minutes. No key; the data is TfL Open Data, so acknowledge "Powered by TfL Open Data" if you publish the board. London has engineering works every weekend, so part and planned closures and reduced service are not flagged. A line that is closed, suspended, part suspended or running severe delays turns the panel active, with TfL's own reason. For roads it lists disruptions at serious or severe level, plus any moderate disruption that has a closure, and any major road corridor TfL rates serious or severe.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `modes` | tube, overground, elizabeth-line, dlr | TfL modes to watch. |
+| `disrupted_codes` | `[1, 2, 3, 6]` | TfL status codes that count as disrupted: 1 closed, 2 suspended, 3 part suspended, 6 severe delays. |
+| `road_levels` | `[Serious, Severe]` | Road disruption levels that count. |
+| `roads` | `true` | `false` leaves roads out. |
+| `max_items` | `12` | Most road disruptions listed. |
+
 ### `uk_grid` — Great Britain grid (panel: Power grid)
 
 System warnings from Elexon's BMRS, the grid's carbon intensity and the generation mix (the Carbon Intensity API). Default interval 10 minutes. Routine "SO-SO trades" notices are dropped. A warning counts as serious, and turns the panel active for `active_hours`, when its type matches `alert_pattern`. That pattern is my reading of the serious notices (electricity margin, demand control, emergency, disconnection, black start, system stress), not an official list, so check the warning types the panel shows and adjust it.
