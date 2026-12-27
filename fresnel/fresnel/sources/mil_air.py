@@ -20,11 +20,12 @@ from __future__ import annotations
 import json
 import os
 from datetime import timedelta, timezone
-from math import asin, cos, radians, sin, sqrt
+from math import asin, atan, cos, degrees, pi, radians, sin, sinh, sqrt
 from pathlib import Path
 from statistics import median
 
 from .. import basemap
+from ..areas import AREAS, inside, thin
 from ..icao import country
 from .adsb_airspace import clean, feed_rows, feed_seconds, label, throttled_get
 from .base import RateLimited, Result, Source, SourceError
@@ -143,24 +144,48 @@ class MilAir(Source):
         keep = max(BASE_DAYS + 1, min(365, int(self.params["retention_days"])))
         self.history = History(ctx.data_dir / "mil_air.json" if ctx.data_dir else None, keep)
         self._plans: dict[tuple, dict] = {}
+        self._outlines: dict[str, list] = {}
 
     def plan(self, r: dict) -> dict:
-        """The map window of a region: a square twice its radius across. The relay serves exactly these tiles and no others."""
-        key = (r["lat"], r["lon"], r["radius_nm"])
+        """The map window of a region: a square twice its radius across, or the box around its area. The relay serves exactly these tiles and no others."""
+        key = (r["lat"], r["lon"], r["width_nm"], r["height_nm"])
         if key not in self._plans:
-            self._plans[key] = basemap.plan(r["lat"], r["lon"], 2 * r["radius_nm"], 2 * r["radius_nm"])
+            self._plans[key] = basemap.plan(r["lat"], r["lon"], r["width_nm"], r["height_nm"])
         return self._plans[key]
+
+    def outline(self, r: dict, plan: dict) -> list:
+        """An area's border in map coordinates (0 to 1), thinned to what a map a few hundred pixels wide can show."""
+        if r["name"] not in self._outlines:
+            shapes = (thin([basemap.project(plan, la, lo) for la, lo in poly], 0.0012) for poly in r["area"])
+            self._outlines[r["name"]] = [[[round(u, 4), round(v, 4)] for u, v in shape] for shape in shapes if len(shape) >= 3]  # an island that thins to a line is not drawn
+        return self._outlines[r["name"]]
 
     def regions(self) -> list[dict]:
         out = []
         for r in self.params["regions"]:
-            if not (isinstance(r, dict) and num(r.get("lat")) and num(r.get("lon")) and -90 <= r["lat"] <= 90 and -180 <= r["lon"] <= 180):
-                raise SourceError("regions: each needs a name, lat and lon")
+            if not isinstance(r, dict):
+                raise SourceError("regions: each needs a name and either lat, lon and radius_nm, or an area")
             name = "".join(c for c in str(r.get("name") or "") if c.isalnum() or c in " &-.,")[:40].strip()
-            if not name or name == "Worldwide":
+            if not name or name == "Worldwide" or any(name == o["name"] for o in out):
                 raise SourceError("regions: each needs its own name")
-            radius = float(r["radius_nm"]) if num(r.get("radius_nm")) else 250.0
-            out.append({"name": name, "lat": float(r["lat"]), "lon": float(r["lon"]), "radius_nm": max(25.0, min(1000.0, radius))})
+            if r.get("area"):
+                polygons = AREAS.get(str(r["area"]).lower())
+                if polygons is None:
+                    raise SourceError(f"regions: unknown area (known: {', '.join(sorted(AREAS))})")
+                lats, lons = [p[0] for poly in polygons for p in poly], [p[1] for poly in polygons for p in poly]
+                # The map is a Mercator picture, so centre the window on the middle of the border as drawn (not the middle of
+                # its latitudes) and size it from the drawn extent, with a little room around the border.
+                y0, y1 = (basemap.tile_xy(la, 0.0, 4)[1] for la in (max(lats), min(lats)))
+                lat = degrees(atan(sinh(pi * (1 - (y0 + y1) / 2 ** 4))))
+                lon = (min(lons) + max(lons)) / 2
+                k = 2 ** 4 / (21600 * cos(radians(lat)))
+                out.append({"name": name, "lat": lat, "lon": lon, "radius_nm": None, "area": polygons,
+                            "width_nm": (max(lons) - min(lons)) * 60 * cos(radians(lat)) * 1.06, "height_nm": (y1 - y0) / k * 1.06})
+                continue
+            if not (num(r.get("lat")) and num(r.get("lon")) and -90 <= r["lat"] <= 90 and -180 <= r["lon"] <= 180):
+                raise SourceError("regions: each needs a name and either lat, lon and radius_nm, or an area")
+            radius = max(25.0, min(1000.0, float(r["radius_nm"]) if num(r.get("radius_nm")) else 250.0))
+            out.append({"name": name, "lat": float(r["lat"]), "lon": float(r["lon"]), "radius_nm": radius, "area": None, "width_nm": 2 * radius, "height_nm": 2 * radius})
         return out
 
     async def fetch(self) -> Result:
@@ -210,7 +235,7 @@ class MilAir(Source):
             everyone.append(detail)
             for r in regions:
                 dist = miles(r["lat"], r["lon"], a["lat"], a["lon"])
-                if dist <= r["radius_nm"]:
+                if inside(r["area"], a["lat"], a["lon"]) if r["area"] else dist <= r["radius_nm"]:
                     tally(r["name"], role)
                     u, v = basemap.project(plans[r["name"]], a["lat"], a["lon"])
                     shown[r["name"]].append((dist, {**detail, "u": round(u, 4), "v": round(v, 4)}))
@@ -244,7 +269,11 @@ class MilAir(Source):
             if name in shown:
                 plan = plans[name]
                 series[-1]["map"] = {"z": plan["z"], "tiles": plan["tiles"], "view": plan["view"], "attribution": basemap.ATTRIBUTION}
-                series[-1]["radius_nm"] = next(r["radius_nm"] for r in regions if r["name"] == name)
+                region = next(r for r in regions if r["name"] == name)
+                if region["area"]:
+                    series[-1]["outline"] = self.outline(region, plan)
+                else:
+                    series[-1]["radius_nm"] = region["radius_nm"]
                 series[-1]["aircraft"] = [{"i": i, **a} for i, (_, a) in enumerate(sorted(shown[name], key=lambda t: t[0])[:MAX_LISTED])]
             else:
                 order = {role: n for n, role in enumerate(ROLES)}

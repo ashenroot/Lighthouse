@@ -11,7 +11,7 @@
   const PREF_KEY = "lighthouse.prefs";
   const INTERVALS = [[0, "Off"], [1, "1m"], [5, "5m"], [15, "15m"], [30, "30m"], [60, "1h"]];
   const TITLES = {
-    brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Airspace", military: "Military aircraft", relay: "Relay", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
+    brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Local airspace", military: "Military aircraft", relay: "Relay", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
     space: "Space weather", tropical: "Tropical", cyber: "Cyber", health: "Health",
     recalls: "Recalls", geo: "Internet outages", cloud: "Cloud & services",
   };
@@ -361,18 +361,20 @@
         return el;
       };
       const regionMap = (s, link) => {
-        const W = 1000, [x0, y0, x1, y1] = s.map.view, k = W / (x1 - x0), base = RELAY ? RELAY + "/v1/map/" : "v1/map/";
-        const svg = sv("svg", { class: "map mil-map", viewBox: `0 0 ${W} ${W}`, role: "img", "aria-label": `Map of ${s.count} military aircraft within ${Math.round(s.radius_nm)} nautical miles of the centre of ${s.name}` });
-        svg.style.aspectRatio = "1 / 1";
+        const W = 1000, [x0, y0, x1, y1] = s.map.view, k = W / (x1 - x0), H = Math.round(W * (y1 - y0) / (x1 - x0)), base = RELAY ? RELAY + "/v1/map/" : "v1/map/";
+        const svg = sv("svg", { class: "map mil-map", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Map of the ${s.count} military aircraft in ${s.name}` });
+        svg.style.aspectRatio = `${W} / ${H}`;
         const tiles = sv("g", { class: "tiles" });
         s.map.tiles.forEach(([tx, ty]) => {
           const img = sv("image", { href: `${base}${s.map.z}/${tx}/${ty}.png`, x: ((tx - x0) * k).toFixed(2), y: ((ty - y0) * k).toFixed(2), width: (k + 0.6).toFixed(2), height: (k + 0.6).toFixed(2) });
           img.addEventListener("error", () => img.remove());
           tiles.append(img);
         });
-        svg.append(tiles, sv("circle", { class: "ring", cx: W / 2, cy: W / 2, r: W / 2 - 3 }));
+        svg.append(tiles);
+        // An area (the country) shows its border, since the count stops there; a circle needs no outline.
+        (s.outline || []).forEach((poly) => svg.append(sv("polygon", { class: "outline", points: poly.map(([u, v]) => `${(u * W).toFixed(1)},${(v * H).toFixed(1)}`).join(" ") })));
         s.aircraft.forEach((a) => {
-          const g = sv("g", { class: "mm r-" + a.role, transform: `translate(${(a.u * W).toFixed(1)} ${(a.v * W).toFixed(1)})` });
+          const g = sv("g", { class: "mm r-" + a.role, transform: `translate(${(a.u * W).toFixed(1)} ${(a.v * H).toFixed(1)})` });
           const t = sv("title", {});
           t.textContent = [a.call, a.type, ROLE[a.role], a.alt != null ? a.alt.toLocaleString() + " ft" : null, a.gs != null ? a.gs + " kt" : null].filter(Boolean).join(" · ");
           g.append(t, mark(a.role));
@@ -385,20 +387,20 @@
       };
       const rows = d.surges.map((s) => row(`${s.series}: ${s.what}`, `${s.now} airborne · ${s.usual >= 0.5 ? "usual ~" + s.usual : "usually none"}`, { url: e.source_url, tone: "active" }));
       if (d.learning) rows.push(row("Normal level", `learning · ${d.learned_days} of ${d.need_days} days on file`, { url: e.source_url }));
-      d.series.forEach((s) => {
+      const blocks = d.series.map((s) => {
         const roles = Object.entries(s.roles).map(([r, n]) => h("span", { class: "rl r-" + r }, `${n} ${ROLE[r] || r}`));
         const link = linker();
         const map = s.map ? regionMap(s, link) : null;
         const list = s.aircraft.map((a) => acRow(a, link));
-        rows.push(h("div", { class: "mil" + (s.hot || s.hot_tankers ? " hot" : "") },
+        return h("div", { class: "mil" + (s.hot || s.hot_tankers ? " hot" : "") + (s.kind === "world" ? " world" : "") },
           row(s.name, `${s.count} airborne` + (s.usual != null ? ` · usual ~${s.usual}` : ""), { url: e.source_url, tone: s.hot ? "active" : null }),
           roles.length ? h("div", { class: "mil-roles" }, roles) : null,
           spark(s),
           map,
-          // A region's list sits under its map. The worldwide list is long, so it starts folded.
-          s.map ? h("div", { class: "mil-list" }, list)
-            : list.length ? fold("mil_world", "All aircraft", `${s.aircraft.length}${s.count > s.aircraft.length ? " of " + s.count : ""}`, [h("div", { class: "mil-list" }, list)]) : null));
+          // Each series' list starts folded; opening it lights the marks on its map by hover.
+          list.length ? fold("mil_" + s.name, "Aircraft", `${s.aircraft.length}${s.count > s.aircraft.length ? " of " + s.count : ""}`, [h("div", { class: "mil-list" }, list)]) : null);
       });
+      rows.push(h("div", { class: "mil-grid" }, blocks));
       rows.push(h("div", { class: "mil-cap" }, "Trend: last 7 days, hourly average. The dashed line is the usual level for this hour of the day."));
       return rows;
     },
@@ -873,7 +875,7 @@
     }, ondragend: () => { dragId = null; document.querySelectorAll(".panel").forEach((p) => p.classList.remove("dragging", "over")); } },
       h("h2", {}, title),
       h("div", { class: "hd-right" }, mv(-1, "earlier"), mv(1, "later"), h("span", { class: "badge " + m.status }, STATE_TEXT[m.status] || m.status)));
-    const el = h("section", { class: "panel" + (m.id === "brief" || m.id === "headlines" || m.id === "airspace" || m.id === "relay" ? " wide" : ""), id: "panel-" + m.id, "aria-label": title,
+    const el = h("section", { class: "panel" + (m.id === "brief" || m.id === "headlines" || m.id === "airspace" || m.id === "military" || m.id === "relay" ? " wide" : ""), id: "panel-" + m.id, "aria-label": title,
       ondragover: (ev) => { if (dragId && dragId !== m.id) { ev.preventDefault(); el.classList.add("over"); } },
       ondragleave: () => el.classList.remove("over"),
       ondrop: (ev) => { ev.preventDefault(); el.classList.remove("over"); if (dragId) reorder(dragId, m.id); } },

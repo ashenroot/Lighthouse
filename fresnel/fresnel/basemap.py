@@ -18,7 +18,7 @@ import httpx
 TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 ATTRIBUTION = "© OpenStreetMap contributors"
 MAX_TILES = 12     # tiles in one window
-MIN_Z, MAX_Z = 5, 10  # zoom 10 shows towns and main roads; nothing finer is ever fetched
+MIN_Z, MAX_Z = 4, 10  # zoom 10 shows towns and main roads, zoom 4 a whole country; nothing finer is ever fetched
 CACHE_SECONDS = 30 * 86400
 RETRY_AFTER_FAILURE = 600  # seconds before a tile that failed to load is asked for again
 MAX_BYTES = 250_000

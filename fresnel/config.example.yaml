@@ -99,6 +99,7 @@ sources:
     params:
       regions:                        # places counted on their own; none by default
         - {name: "Example region", lat: 22.5, lon: -80.0, radius_nm: 300}
+        # - {name: "Continental US", area: conus}   # inside the country's border instead of a circle
       # surge_ratio: 2.0              # times the usual level for the hour of day
       # surge_min: 5                  # and this many aircraft above it (tankers alone: surge_min_tanker, 3)
   spc_outlook:

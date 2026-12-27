@@ -214,3 +214,40 @@ async def test_each_aircraft_carries_what_it_broadcasts_and_its_country(config, 
     assert [a["i"] for a in world["aircraft"]] == list(range(len(world["aircraft"])))
     assert all("u" not in a for a in world["aircraft"]) and all("u" in a for a in straits["aircraft"])
     assert "ae1460" not in json.dumps(r.envelope("mil_air"))
+
+
+CONUS_REGION = {"name": "Continental US", "area": "conus"}
+
+
+@pytest.mark.asyncio
+async def test_an_area_region_counts_what_is_inside_its_border(config, clock):
+    rows = [jet("u1", "K35R", lat=41.9, lon=-87.6), jet("u2", "F16", lat=47.6, lon=-122.3), jet("u3", "C17", lat=40.8, lon=-73.0),
+            jet("c1", "F16", lat=43.7, lon=-79.4), jet("c2", "F16", lat=23.1, lon=-82.4), jet("c3", "F16", lat=27.0, lon=-90.0), jet("c4", "F16", lat=61.2, lon=-149.9)]
+    granted = []
+    r = relay_with(config, clock, rows, regions=[CONUS_REGION])
+    r.sources["mil_air"].ctx.grant_tiles = lambda z, tiles: granted.append((z, tiles))
+    await r.refresh("mil_air")
+    world, us = r.envelope("mil_air")["data"]["series"]
+    assert world["count"] == 7 and us["count"] == 3 and us["roles"] == {"tanker": 1, "fighter": 1, "transport": 1}
+    assert "radius_nm" not in us and us["outline"] and all(len(poly) >= 3 for poly in us["outline"])
+    assert all(0 <= u <= 1 and 0 <= v <= 1 for poly in us["outline"] for u, v in poly)
+    assert all(0 <= a["u"] <= 1 and 0 <= a["v"] <= 1 for a in us["aircraft"])
+    x0, y0, x1, y1 = us["map"]["view"]
+    assert (x1 - x0) / (y1 - y0) > 1.5  # wider than tall, like the country
+    assert granted and len(granted[0][1]) <= 12
+
+
+@pytest.mark.asyncio
+async def test_circle_regions_keep_a_radius_and_no_outline(config, clock):
+    r = relay_with(config, clock, [jet("a1")], regions=[CUBA])
+    await r.refresh("mil_air")
+    straits = r.envelope("mil_air")["data"]["series"][1]
+    assert straits["radius_nm"] == 300 and "outline" not in straits
+
+
+@pytest.mark.asyncio
+async def test_bad_regions_are_reported(config, clock):
+    for bad in ([{"name": "Nowhere", "area": "atlantis"}], [CUBA, CUBA], [{"name": "Worldwide", "area": "conus"}]):
+        r = relay_with(config, clock, [jet("a1")], regions=bad)
+        await r.refresh("mil_air")
+        assert "regions" in r.states["mil_air"].error, bad

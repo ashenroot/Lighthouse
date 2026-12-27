@@ -268,7 +268,7 @@ Goes **active** when a prevailing forecast period reaches `active_min` within th
 | `active_min` | `IFR` | `MVFR`, `IFR` or `LIFR`: the forecast category at which the airport counts as active. |
 | `hours` | `12` | How far ahead to look. |
 
-### `adsb_airspace` — Overhead aircraft (panel: Airspace)
+### `adsb_airspace` — Overhead aircraft (panel: Local airspace)
 
 Aircraft in a `width_nm` by `height_nm` window around your place, from adsb.fi, a free community aggregator of volunteer ADS-B receivers (no key, one request a minute; adsb.fi allows one a second). The panel shows the count, how many are low, a map with each aircraft pointing along its track, a list below it (callsign, registration, type, altitude, speed, heading, distance from the centre), and a status column that lists every condition checked (low aircraft, squawks 7500, 7600 and 7700, the transponder emergency flag, low and circling) with "None" when it is quiet. Hovering or focusing a list row highlights its aircraft on the map and the other way round, and hovering a status line highlights the aircraft counted in it (and the reverse); a click pins the highlight. The feed has no service guarantee and it has no service guarantee and may add limits later, so the source is marked fragile: a failed or stale fetch shows as unknown, never as an empty sky. When the feed answers 429 the relay waits as long as the provider says and shows the source as unknown with that reason. Check adsb.fi's terms before showing the board publicly; the feed is for non-commercial use.
 
@@ -292,7 +292,7 @@ Goes **active** when an aircraft squawks 7500, 7600 or 7700 (or the transponder'
 
 ### `mil_air` — Military aircraft (panel: Military aircraft)
 
-Military aircraft in the air worldwide and inside regions you name, with a trend, from adsb.fi's open data API (no key, one request every five minutes; adsb.fi allows one a second). The feed lists the aircraft that community receivers flag as military. The panel shows the count for each series, the mix by role (tankers, transports, patrol and surveillance, fighters and bombers, helicopters, other, sorted by the type code each aircraft broadcasts, with unknown types counted as other), and a week of hourly averages with the usual level marked. Each region also gets a map (OpenStreetMap tiles cached by the relay, a dashed ring where the counting stops) with one mark per aircraft, shaped and coloured by role; hovering a mark gives its callsign, type, altitude and speed. A region's map is a square twice its radius across and draws up to 150 aircraft, nearest the centre first.
+Military aircraft in the air worldwide and inside regions you name, with a trend, from adsb.fi's open data API (no key, one request every five minutes; adsb.fi allows one a second). The feed lists the aircraft that community receivers flag as military. The panel shows the count for each series, the mix by role (tankers, transports, patrol and surveillance, fighters and bombers, helicopters, other, sorted by the type code each aircraft broadcasts, with unknown types counted as other), and a week of hourly averages with the usual level marked. Each region also gets a map (OpenStreetMap tiles cached by the relay) with one mark per aircraft, shaped and coloured by role; hovering a mark gives its callsign, type, altitude and speed. A circular region's map is a square twice its radius across; an area's map is the box around its border, with the border drawn. A map shows up to 150 aircraft, nearest its centre first, and each series' list is folded until opened.
 
 Under each map is a list of the same aircraft, and the worldwide row has a folded list of up to 150 (sorted by role, then country). Each entry shows what the aircraft broadcasts or the feed's database knows about it: callsign, the full type description (for example "Boeing KC-135R Stratotanker") or the type code, registration or tail number, country, operator where the database has one, altitude, ground speed and track. Hovering or focusing a list row highlights its mark on the map and the other way round. The country is the state the aircraft's transponder address was issued to (ICAO's allocation of the 24-bit address blocks, in `fresnel/icao.py`), which for a military aircraft is almost always the operating state. The feed rarely fills in an operator for military aircraft, and no origin or destination is available, since those come from flight plans that military flights do not file publicly. The hex code is used for the country lookup and is never published.
 
@@ -307,11 +307,14 @@ sources:
       regions:
         - {name: "Cuba & Florida Straits", lat: 22.5, lon: -80.0, radius_nm: 300}
         - {name: "Gulf of Mexico", lat: 26.0, lon: -90.0, radius_nm: 300}
+        - {name: "Continental US", area: conus}
 ```
+
+A region is a circle (`lat`, `lon`, `radius_nm`) or a named `area`. The one built in is `conus`, the contiguous United States, counted inside its border (Natural Earth's 1:50m country outline, thinned; an aircraft just off the coast, over the Florida Keys or on a river border can fall on either side).
 
 | Param | Default | Meaning |
 |---|---|---|
-| `regions` | `[]` | Places counted separately, each with `name`, `lat`, `lon` and `radius_nm` (25 to 1000, default 250). Overlapping regions count an aircraft in each. |
+| `regions` | `[]` | Places counted separately, each with a `name` and either `lat`, `lon` and `radius_nm` (25 to 1000, default 250) or an `area` (`conus`). Overlapping regions count an aircraft in each. |
 | `surge_ratio` | `2.0` | Times the usual level that the count must reach. |
 | `surge_min` | `5` | Aircraft above the usual level that the count must also reach. |
 | `surge_min_tanker` | `3` | The same rise for tankers alone. |

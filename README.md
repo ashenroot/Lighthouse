@@ -102,7 +102,7 @@ Each panel belongs to a tab. A tab's badge counts its active panels, and the **A
 |---|---|---|
 | Airports & weather | FAA airport status, airport weather (METAR), airport forecast (TAF) | a delay or ground program at an airport you list, IFR or worse weather there, or an IFR or worse forecast for later |
 | Military aircraft | adsb.fi open ADS-B data: military aircraft airborne worldwide and in regions you name, by role, with a 7-day trend against the usual level for the hour | a region or tanker count at least double its usual level and 5 (tankers 3) aircraft above it, after 5 days of history |
-| Airspace | adsb.fi open ADS-B data: aircraft in a 50 x 30 nm window, drawn on a map and listed with callsign, type, altitude and speed | an emergency squawk (7500, 7600, 7700) in range, or an aircraft low and circling a small area for 10+ minutes |
+| Local airspace | adsb.fi open ADS-B data: aircraft in a 50 x 30 nm window, drawn on a map and listed with callsign, type, altitude and speed | an emergency squawk (7500, 7600, 7700) in range, or an aircraft low and circling a small area for 10+ minutes |
 
 ### Infrastructure
 
