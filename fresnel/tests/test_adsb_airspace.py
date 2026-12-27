@@ -1,4 +1,4 @@
-"""Overhead aircraft (adsb.lol): quiet skies, emergencies, loitering, and what is never published."""
+"""Overhead aircraft (adsb.fi): quiet skies, emergencies, loitering, and what is never published."""
 import json
 from datetime import timedelta
 
@@ -26,7 +26,7 @@ async def run(config, clock, rows, client=None, **params):
     if params:
         config.sources["adsb_airspace"] = SourceCfg(params=params)
     data = feeds()
-    data["api.adsb.lol"] = adsb_feed(rows, clock=clock)
+    data["opendata.adsb.fi"] = adsb_feed(rows, clock=clock)
     r = Relay(config, client=client or make_client(data=data), now=clock)
     await r.refresh("adsb_airspace")
     return r, r.envelope("adsb_airspace")
@@ -48,7 +48,7 @@ async def test_a_quiet_sky_is_nominal_and_counts_aircraft(config, clock):
 async def test_the_broadcast_identity_is_listed_but_the_hex_and_the_exact_place_are_not(config, clock):
     asked = []
     data = feeds()
-    data["api.adsb.lol"] = adsb_feed([plane("abc123", 3, 3, squawk="7700")], clock=clock, seen_requests=asked)
+    data["opendata.adsb.fi"] = adsb_feed([plane("abc123", 3, 3, squawk="7700")], clock=clock, seen_requests=asked)
     r = Relay(config, client=make_client(data=data), now=clock)
     await r.refresh("adsb_airspace")
     text = json.dumps(r.envelope("adsb_airspace"))
@@ -98,7 +98,7 @@ async def orbit(config, clock, minutes, rows_at, **params):
     config.sources["adsb_airspace"] = SourceCfg(interval=60, params=params)  # the loiter clock counts real time, so poll as fast as the test steps
     current = {"t": 0}
     data = feeds()
-    data["api.adsb.lol"] = adsb_feed(lambda req: rows_at(current["t"]), clock=clock)
+    data["opendata.adsb.fi"] = adsb_feed(lambda req: rows_at(current["t"]), clock=clock)
     r = Relay(config, client=make_client(data=data), now=clock)
     for t in range(minutes + 1):
         current["t"] = t
@@ -155,11 +155,11 @@ async def test_a_failed_fetch_is_unknown_and_never_an_empty_sky(config, clock):
 @pytest.mark.asyncio
 async def test_a_feed_with_the_wrong_shape_or_a_stale_clock_fails_visibly(config, clock):
     data = feeds()
-    data["api.adsb.lol"] = {"error": "rate limited"}
+    data["opendata.adsb.fi"] = {"error": "rate limited"}
     r = Relay(config, client=make_client(data=data), now=clock)
     await r.refresh("adsb_airspace")
     assert r.envelope("adsb_airspace")["status"] == "unknown"
-    data["api.adsb.lol"] = adsb_feed([plane()], clock=clock, now_offset_s=-600)
+    data["opendata.adsb.fi"] = adsb_feed([plane()], clock=clock, now_offset_s=-600)
     r = Relay(config, client=make_client(data=data), now=clock)
     await r.refresh("adsb_airspace")
     env = r.envelope("adsb_airspace")
@@ -207,14 +207,14 @@ async def test_each_aircraft_says_which_status_lines_it_counts_toward(config, cl
 async def test_a_rate_limit_is_waited_out_and_shown_as_unknown(config, clock):
     import httpx
     data = feeds()
-    data["api.adsb.lol"] = lambda request: httpx.Response(429, headers={"x-ratelimit-reset": "600"})
+    data["opendata.adsb.fi"] = lambda request: httpx.Response(429, headers={"retry-after": "600"})
     relay = Relay(config, client=make_client(data=data), now=clock)
     await relay.refresh("adsb_airspace")
     env = relay.envelope("adsb_airspace")
-    assert env["status"] == "unknown" and "request limit is used up; asking again in 10 min" in relay.states["adsb_airspace"].error
+    assert env["status"] == "unknown" and "request limit is reached; asking again in 10 min" in relay.states["adsb_airspace"].error
     assert relay._recheck["adsb_airspace"] == 630
 
 
 def test_the_default_rate_stays_under_the_providers_daily_allowance(config):
     interval = AdsbAirspace.default_interval
-    assert 86400 / interval <= 400  # adsb.lol allows 500 a day per address
+    assert 86400 / interval <= 86400  # adsb.fi allows one request a second

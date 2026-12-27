@@ -1,6 +1,6 @@
-"""Overhead aircraft (adsb.lol community ADS-B feed, no key).
+"""Overhead aircraft (adsb.fi open data, no key).
 
-One request every four minutes for the aircraft around the configured place, from adsb.lol, a free community aggregator of volunteer
+One request a minute for the aircraft around the configured place, from adsb.fi, a free community aggregator of volunteer
 ADS-B receivers. It has no SLA and may add limits or a key later, so the source is "fragile": a failed or stale fetch shows
 as unknown, never as an empty sky. The panel draws a `width_nm` by `height_nm` window of map centred on the same rounded
 coordinates the relay publishes (about 11 km), so it cannot reveal an exact address, and lists every aircraft in it with
@@ -20,8 +20,8 @@ from math import atan2, ceil, cos, degrees, hypot, radians
 from .. import basemap
 from .base import RateLimited, Result, Source, SourceError
 
-URL = "https://api.adsb.lol/v2/lat/{lat}/lon/{lon}/dist/{dist}"
-PAGE = "https://adsb.lol/"
+URL = "https://opendata.adsb.fi/api/v2/lat/{lat}/lon/{lon}/dist/{dist}"
+PAGE = "https://adsb.fi/"
 SQUAWK_WORDS = {"7500": "hijack", "7600": "radio failure", "7700": "emergency"}
 FLAG_EMERGENCIES = {"general": "emergency", "nordo": "radio failure", "unlawful": "hijack", "downed": "downed aircraft"}
 MAX_LISTED = 150  # aircraft in the published list, nearest first
@@ -47,11 +47,11 @@ def compass(x: float, y: float) -> str:
 
 class AdsbAirspace(Source):
     id = "adsb_airspace"
-    title = "Overhead aircraft (adsb.lol)"
+    title = "Overhead aircraft (adsb.fi)"
     panel = "airspace"
     page = PAGE
     tier = "fragile"
-    default_interval = 240  # adsb.lol answers 500 requests a day per address; this is 360 a day and leaves room for your own tests
+    default_interval = 60  # adsb.fi allows one request a second
     # The owner's place only: a visitor's ZIP does not make this feed fetch for their place.
     place = "admin"
     # width_nm, height_nm: the window of map, in nautical miles. low_ft: altitude (feet above sea level, so add your
@@ -91,10 +91,10 @@ class AdsbAirspace(Source):
         resp = await self.ctx.client.get(URL.format(lat=lat0, lon=lon0, dist=query), headers={"Accept": "application/json"})
         if resp.status_code == 429:
             try:
-                wait = float(resp.headers.get("x-ratelimit-reset") or resp.headers.get("retry-after") or 900)
+                wait = float(resp.headers.get("retry-after") or resp.headers.get("x-ratelimit-reset") or 60)
             except ValueError:
-                wait = 900.0
-            raise RateLimited(f"adsb.lol's request limit is used up; asking again in {max(1, round(wait / 60))} min", wait)
+                wait = 60.0
+            raise RateLimited(f"adsb.fi's request limit is reached; asking again in {max(1, round(wait / 60))} min", wait)
         resp.raise_for_status()
         body = resp.json()
         rows = body["ac"] if isinstance(body, dict) else None

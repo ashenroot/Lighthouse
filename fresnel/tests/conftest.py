@@ -339,7 +339,7 @@ def stb_feed(ontime=None, dwell=None, last=date(2026, 10, 9), weeks=13, extra=()
 
 
 def adsb_feed(rows=None, clock=None, now_offset_s=0, seen_requests=None):
-    """adsb.lol v2: {"now": ms, "ac": [...]}. rows may be a list or a function of the request. Without a clock the feed's own time is left out."""
+    """adsb v2 (adsb.fi, adsb.lol): {"now": ms, "ac": [...]}. rows may be a list or a function of the request. Without a clock the feed's own time is left out."""
     def handler(request):
         if seen_requests is not None:
             seen_requests.append(str(request.url))
@@ -352,8 +352,7 @@ def adsb_feed(rows=None, clock=None, now_offset_s=0, seen_requests=None):
 
 
 def feeds() -> dict:
-    return {**status_feeds(), "api.adsb.lol": adsb_feed(),
-        "opendata.adsb.fi": adsb_feed([{"hex": "ae57d1", "t": "C30J", "lat": 30.0, "lon": -90.0, "alt_baro": 19000, "seen_pos": 0.2}]),
+    return {**status_feeds(), "opendata.adsb.fi": lambda request: adsb_feed([] if "/lat/" in request.url.path else [{"hex": "ae57d1", "t": "C30J", "lat": 30.0, "lon": -90.0, "alt_baro": 19000, "seen_pos": 0.2}])(request),
         "api.weather.gov": {
             "features": [
                 {"properties": {"id": "a1", "event": "Flood Watch", "severity": "Minor",
