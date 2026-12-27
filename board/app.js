@@ -283,16 +283,26 @@
           return r;
         }));
       if (!d.aircraft.length) list.append(h("div", { class: "sub ac-none" }, "No aircraft in view."));
-      const active = { url: e.source_url, tone: "active" };
-      const out = [row("Aircraft in view", `${d.count}`, { url: e.source_url }),
-        row("Low", `${d.low} below ${d.low_ft.toLocaleString()} ft`, { url: e.source_url })];
-      d.emergencies.forEach((x) => out.push(row(x.squawk ? `Squawk ${x.squawk}` : "Emergency flag", `${x.what} · ${where(x)}${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`, active)));
-      d.loitering.forEach((x) => out.push(row("Low and circling", `${where(x)} · ${x.minutes}+ min${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`, active)));
+      // Every condition the relay checks is listed, quiet or not, so a viewer can see what is being watched.
+      const U = e.source_url, hit = (x) => x ? { url: U, tone: "active" } : { url: U, tone: "ok" };
+      const flagged = (code) => d.emergencies.filter((x) => x.squawk === code);
+      const lines = (items) => items.map((t) => h("div", {}, t));
+      const detail = (x) => `${where(x)}${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`;
+      const side = [row("Aircraft in view", `${d.count}`, { url: U }),
+        row(`Low, below ${d.low_ft.toLocaleString()} ft`, d.low ? `${d.low}` : "None", { url: U, tone: d.low ? null : "ok" })];
+      [["7500", "hijack"], ["7600", "radio failure"], ["7700", "emergency"]].forEach(([code, word]) => {
+        const f = flagged(code);
+        side.push(row(`Squawk ${code} (${word})`, f.length ? lines(f.map(detail)) : "None", hit(f.length)));
+      });
+      const other = d.emergencies.filter((x) => !["7500", "7600", "7700"].includes(x.squawk));
+      side.push(row("Transponder emergency flag", other.length ? lines(other.map((x) => `${x.what} · ${detail(x)}`)) : "None", hit(other.length)));
+      side.push(row(`Low and circling, ${d.loiter_min}+ min`, d.loitering.length ? lines(d.loitering.map((x) => `${detail(x)} · ${x.minutes}+ min`)) : "None", hit(d.loitering.length)));
       const attribution = d.map ? h("a", { class: "map-credit", href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, d.map.attribution) : null;
-      out.push(h("div", { class: "map-wrap" }, svg, attribution),
-        h("div", { class: "sub scope-key" }, "North is up · triangles point along the track · teal = low · ringed = emergency or circling · centre is approximate"),
-        list);
-      return out;
+      return h("div", { class: "air" },
+        h("div", { class: "air-main" }, h("div", { class: "map-wrap" }, svg, attribution),
+          h("div", { class: "sub scope-key" }, "North is up · triangles point along the track · teal = low · ringed = emergency or circling · centre is approximate"),
+          list),
+        h("div", { class: "air-side" }, side));
     },
     stb_rail_service(e, d) {
       const fmt = (n, unit) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}${unit}`;

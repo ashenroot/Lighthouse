@@ -155,6 +155,11 @@ a.rail-row:hover{background:#1b252c}
 .rail-row .big,.rail-row .sub{display:block;font-family:"IBM Plex Mono",ui-monospace,monospace}
 .rail-row .big{font-size:14px;color:var(--strong)} .rail-row .sub{font-size:11px;color:var(--muted)}
 .rail-row .rc.t-active .big,.rail-row .rc.t-active .sub{color:var(--warn)}
+.air{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);column-gap:28px;align-items:start}
+.air-side{order:2;position:sticky;top:8px}
+.air-side .row:last-child{border-bottom:0}
+.air-main{min-width:0}
+@media (max-width:900px){.air{grid-template-columns:1fr}.air-side{order:0;position:static}}
 .map-wrap{position:relative;margin:10px 0 4px}
 .map{display:block;width:100%;height:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .map .tiles image{filter:invert(1) hue-rotate(180deg) brightness(.8) saturate(.5) contrast(.9)}
