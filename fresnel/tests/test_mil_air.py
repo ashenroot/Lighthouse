@@ -175,9 +175,42 @@ async def test_a_region_publishes_a_map_and_its_aircraft_without_hex_codes(confi
     await r.refresh("mil_air")
     env = r.envelope("mil_air")
     world, straits = env["data"]["series"]
-    assert "map" not in world and "aircraft" not in world
+    assert "map" not in world and len(world["aircraft"]) == 3 and all("u" not in a for a in world["aircraft"])
     assert straits["map"]["attribution"] and straits["map"]["tiles"] and granted == [(straits["map"]["z"], straits["map"]["tiles"])]
     assert {a["role"] for a in straits["aircraft"]} == {"tanker", "fighter"}
     tanker = next(a for a in straits["aircraft"] if a["role"] == "tanker")
     assert tanker["call"] == "KING21" and 0 <= tanker["u"] <= 1 and 0 <= tanker["v"] <= 1
     assert "a1b2c3" not in json.dumps(env) and "zz9999" not in json.dumps(env)
+
+
+@pytest.mark.asyncio
+async def test_both_adsb_fi_shapes_are_read(config, clock):
+    for shape in ("ac", "aircraft"):
+        config.sources["mil_air"] = SourceCfg()
+        data = feeds()
+        data["opendata.adsb.fi"] = adsb_feed([jet("a1")], clock=clock, shape=shape)
+        r = Relay(config, client=make_client(data=data), now=clock)
+        await r.refresh("mil_air")
+        assert r.envelope("mil_air")["data"]["airborne"] == 1, shape
+    data["opendata.adsb.fi"] = adsb_feed([jet("a1")], clock=clock, shape="aircraft", now_offset_s=-3600)
+    r = Relay(config, client=make_client(data=data), now=clock)
+    await r.refresh("mil_air")
+    assert "out of step" in r.states["mil_air"].error
+
+
+@pytest.mark.asyncio
+async def test_each_aircraft_carries_what_it_broadcasts_and_its_country(config, clock):
+    rows = [jet("ae1460", "C17", flight="RCH532  ", r="06-6162", desc="Boeing C-17A Globemaster III", ownOp="<b>USAF</b> 436th", track=91.4, gs=420.7),
+            jet("0d0971", "B738", flight="FAM3526 ", r="XA-ASM", desc="BOEING 737-800"), jet("ffffff", "F16")]
+    r = relay_with(config, clock, rows, regions=[CUBA])
+    await r.refresh("mil_air")
+    world, straits = r.envelope("mil_air")["data"]["series"]
+    by = {a["reg"]: a for a in world["aircraft"] if a["reg"]}
+    c17 = by["06-6162"]
+    assert (c17["call"], c17["type"], c17["desc"], c17["country"], c17["role"], c17["trk"], c17["gs"]) == ("RCH532", "C17", "Boeing C-17A Globemaster III", "United States", "transport", 91, 420)
+    assert c17["op"] == "bUSAF/b 436th"  # markup characters are stripped, never passed on
+    assert by["XA-ASM"]["country"] == "Mexico"
+    assert any(a["country"] is None for a in world["aircraft"])  # an address in no allocated block says nothing
+    assert [a["i"] for a in world["aircraft"]] == list(range(len(world["aircraft"])))
+    assert all("u" not in a for a in world["aircraft"]) and all("u" in a for a in straits["aircraft"])
+    assert "ae1460" not in json.dumps(r.envelope("mil_air"))

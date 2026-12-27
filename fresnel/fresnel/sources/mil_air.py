@@ -25,7 +25,8 @@ from pathlib import Path
 from statistics import median
 
 from .. import basemap
-from .adsb_airspace import clean
+from ..icao import country
+from .adsb_airspace import clean, feed_rows, feed_seconds, label
 from .base import RateLimited, Result, Source, SourceError
 
 URL = "https://opendata.adsb.fi/api/v2/mil"
@@ -173,16 +174,17 @@ class MilAir(Source):
             raise RateLimited(f"adsb.fi's request limit is reached; asking again in {max(1, round(wait / 60))} min", wait)
         resp.raise_for_status()
         body = resp.json()
-        rows = (body.get("ac") if "ac" in body else body.get("aircraft")) if isinstance(body, dict) else None
-        if not isinstance(rows, list):
+        rows = feed_rows(body)
+        if rows is None:
             raise SourceError("unexpected response format")
         when = self.ctx.now()
-        feed_ms = body.get("now")
-        if num(feed_ms) and abs(when.timestamp() - feed_ms / 1000) > float(self.params["max_feed_age_s"]):
+        feed_s = feed_seconds(body)
+        if feed_s is not None and abs(when.timestamp() - feed_s) > float(self.params["max_feed_age_s"]):
             raise SourceError("the feed's clock is out of step with ours; its data may be stale")
 
         counts = {"Worldwide": {"total": 0}, **{r["name"]: {"total": 0} for r in regions}}
         shown: dict[str, list[tuple[float, dict]]] = {r["name"]: [] for r in regions}
+        everyone: list[dict] = []
         plans = {r["name"]: self.plan(r) for r in regions}
         for r in regions:
             self.ctx.grant_tiles(plans[r["name"]]["z"], plans[r["name"]]["tiles"])
@@ -198,16 +200,20 @@ class MilAir(Source):
                 continue
             role = role_of(a)
             tally("Worldwide", role)
+            alt = a.get("alt_baro")
+            detail = {  # what an aircraft says about itself; the hex code is used for the country and then dropped
+                "role": role, "call": clean(a.get("flight"), 8), "type": clean(a.get("t"), 4), "desc": label(a.get("desc"), 40),
+                "reg": clean(a.get("r"), 12), "country": country(a.get("hex")), "op": label(a.get("ownOp"), 40),
+                "alt": int(alt) if num(alt) else None, "gs": int(a["gs"]) if num(a.get("gs")) else None,
+                "trk": int(a["track"]) % 360 if num(a.get("track")) else None,
+            }
+            everyone.append(detail)
             for r in regions:
                 dist = miles(r["lat"], r["lon"], a["lat"], a["lon"])
                 if dist <= r["radius_nm"]:
                     tally(r["name"], role)
-                    u, v = basemap.project(plans[r["name"]], a["lat"], a["lon"])  # the hex code stays here; it is never published
-                    alt = a.get("alt_baro")
-                    shown[r["name"]].append((dist, {
-                        "u": round(u, 4), "v": round(v, 4), "role": role, "type": clean(a.get("t"), 4), "call": clean(a.get("flight"), 8),
-                        "alt": int(alt) if num(alt) else None, "gs": int(a["gs"]) if num(a.get("gs")) else None,
-                    }))
+                    u, v = basemap.project(plans[r["name"]], a["lat"], a["lon"])
+                    shown[r["name"]].append((dist, {**detail, "u": round(u, 4), "v": round(v, 4)}))
         if counts["Worldwide"]["total"] == 0:
             raise SourceError("the feed listed no airborne military aircraft")
 
@@ -239,7 +245,11 @@ class MilAir(Source):
                 plan = plans[name]
                 series[-1]["map"] = {"z": plan["z"], "tiles": plan["tiles"], "view": plan["view"], "attribution": basemap.ATTRIBUTION}
                 series[-1]["radius_nm"] = next(r["radius_nm"] for r in regions if r["name"] == name)
-                series[-1]["aircraft"] = [a for _, a in sorted(shown[name], key=lambda t: t[0])[:MAX_LISTED]]
+                series[-1]["aircraft"] = [{"i": i, **a} for i, (_, a) in enumerate(sorted(shown[name], key=lambda t: t[0])[:MAX_LISTED])]
+            else:
+                order = {role: n for n, role in enumerate(ROLES)}
+                ranked = sorted(everyone, key=lambda a: (order[a["role"]], a["country"] or "~", a["call"] or a["reg"] or "~"))[:MAX_LISTED]
+                series[-1]["aircraft"] = [{"i": i, **a} for i, a in enumerate(ranked)]
 
         learning = learned < BASE_NEEDED
         data = {"airborne": counts["Worldwide"]["total"], "series": series, "surges": surges, "learning": learning,

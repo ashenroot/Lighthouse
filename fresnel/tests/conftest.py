@@ -338,12 +338,17 @@ def stb_feed(ontime=None, dwell=None, last=date(2026, 10, 9), weeks=13, extra=()
     return handler
 
 
-def adsb_feed(rows=None, clock=None, now_offset_s=0, seen_requests=None):
-    """adsb v2 (adsb.fi, adsb.lol): {"now": ms, "ac": [...]}. rows may be a list or a function of the request. Without a clock the feed's own time is left out."""
+def adsb_feed(rows=None, clock=None, now_offset_s=0, seen_requests=None, shape="ac"):
+    """adsb v2: {"now": ms, "ac": [...]}, or with shape="aircraft" adsb.fi's area query {"now": seconds, "aircraft": [...]}. rows may be a list or a function of the request. Without a clock the feed's own time is left out."""
     def handler(request):
         if seen_requests is not None:
             seen_requests.append(str(request.url))
         ac = rows(request) if callable(rows) else (rows if rows is not None else [])
+        if shape == "aircraft":  # adsb.fi's area query: the list is `aircraft` and the clock is in seconds
+            body = {"aircraft": ac, "resultCount": len(ac)}
+            if clock is not None:
+                body["now"] = clock().timestamp() + now_offset_s
+            return body
         body = {"total": len(ac), "ac": ac}
         if clock is not None:
             body["now"] = int((clock().timestamp() + now_offset_s) * 1000)
@@ -352,7 +357,7 @@ def adsb_feed(rows=None, clock=None, now_offset_s=0, seen_requests=None):
 
 
 def feeds() -> dict:
-    return {**status_feeds(), "opendata.adsb.fi": lambda request: adsb_feed([] if "/lat/" in request.url.path else [{"hex": "ae57d1", "t": "C30J", "lat": 30.0, "lon": -90.0, "alt_baro": 19000, "seen_pos": 0.2}])(request),
+    return {**status_feeds(), "opendata.adsb.fi": lambda request: (adsb_feed([], shape="aircraft") if "/lat/" in request.url.path else adsb_feed([{"hex": "ae57d1", "t": "C30J", "lat": 30.0, "lon": -90.0, "alt_baro": 19000, "seen_pos": 0.2}]))(request),
         "api.weather.gov": {
             "features": [
                 {"properties": {"id": "a1", "event": "Flood Watch", "severity": "Minor",

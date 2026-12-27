@@ -343,7 +343,24 @@
         patrol: () => sv("rect", { x: -8, y: -8, width: 16, height: 16 }), fighter: () => sv("polygon", { points: "0,-11 9,8 -9,8" }),
         helicopter: () => sv("path", { d: "M-10,-3 H-3 V-10 H3 V-3 H10 V3 H3 V10 H-3 V3 H-10 Z" }), other: () => sv("circle", { r: 4.5 }),
       }[role] || (() => sv("circle", { r: 4.5 })))();
-      const regionMap = (s) => {
+      // The map marks and the list rows of one series light each other up on hover or focus.
+      const linker = () => {
+        const marks = new Map(), rows = new Map();
+        const light = (i, on) => { const m = marks.get(i), r = rows.get(i); if (m) m.classList.toggle("hl", on); if (r) r.classList.toggle("hl", on); };
+        const bind = (el, i) => { for (const [on, off] of [["mouseenter", "mouseleave"], ["focus", "blur"]]) { el.addEventListener(on, () => light(i, true)); el.addEventListener(off, () => light(i, false)); } };
+        return { marks, rows, bind };
+      };
+      const num0 = (n) => n.toLocaleString();
+      const acRow = (a, link) => {
+        const kind = a.desc || a.type, sub = [a.reg && a.reg !== a.call ? a.reg : null, a.country, a.op, a.alt != null ? num0(a.alt) + " ft" : null, a.gs != null ? a.gs + " kt" : null, a.trk != null ? String(a.trk).padStart(3, "0") + "°" : null].filter(Boolean);
+        const el = h("div", { class: "mil-ac", tabindex: 0 },
+          h("div", { class: "ma-top" }, h("span", { class: "rd r-" + a.role, title: ROLE[a.role] }), h("span", { class: "ma-nm" }, a.call || a.reg || "unidentified"), kind ? h("span", { class: "ma-ty" }, kind) : null),
+          sub.length ? h("div", { class: "ma-sub" }, sub.join(" · ")) : null);
+        link.rows.set(a.i, el);
+        link.bind(el, a.i);
+        return el;
+      };
+      const regionMap = (s, link) => {
         const W = 1000, [x0, y0, x1, y1] = s.map.view, k = W / (x1 - x0), base = RELAY ? RELAY + "/v1/map/" : "v1/map/";
         const svg = sv("svg", { class: "map mil-map", viewBox: `0 0 ${W} ${W}`, role: "img", "aria-label": `Map of ${s.count} military aircraft within ${Math.round(s.radius_nm)} nautical miles of the centre of ${s.name}` });
         svg.style.aspectRatio = "1 / 1";
@@ -359,6 +376,8 @@
           const t = sv("title", {});
           t.textContent = [a.call, a.type, ROLE[a.role], a.alt != null ? a.alt.toLocaleString() + " ft" : null, a.gs != null ? a.gs + " kt" : null].filter(Boolean).join(" · ");
           g.append(t, mark(a.role));
+          link.marks.set(a.i, g);
+          link.bind(g, a.i);
           svg.append(g);
         });
         const credit = h("a", { class: "map-credit", href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, s.map.attribution);
@@ -368,11 +387,17 @@
       if (d.learning) rows.push(row("Normal level", `learning · ${d.learned_days} of ${d.need_days} days on file`, { url: e.source_url }));
       d.series.forEach((s) => {
         const roles = Object.entries(s.roles).map(([r, n]) => h("span", { class: "rl r-" + r }, `${n} ${ROLE[r] || r}`));
+        const link = linker();
+        const map = s.map ? regionMap(s, link) : null;
+        const list = s.aircraft.map((a) => acRow(a, link));
         rows.push(h("div", { class: "mil" + (s.hot || s.hot_tankers ? " hot" : "") },
           row(s.name, `${s.count} airborne` + (s.usual != null ? ` · usual ~${s.usual}` : ""), { url: e.source_url, tone: s.hot ? "active" : null }),
           roles.length ? h("div", { class: "mil-roles" }, roles) : null,
-          s.map ? regionMap(s) : null,
-          spark(s)));
+          spark(s),
+          map,
+          // A region's list sits under its map. The worldwide list is long, so it starts folded.
+          s.map ? h("div", { class: "mil-list" }, list)
+            : list.length ? fold("mil_world", "All aircraft", `${s.aircraft.length}${s.count > s.aircraft.length ? " of " + s.count : ""}`, [h("div", { class: "mil-list" }, list)]) : null));
       });
       rows.push(h("div", { class: "mil-cap" }, "Trend: last 7 days, hourly average. The dashed line is the usual level for this hour of the day."));
       return rows;

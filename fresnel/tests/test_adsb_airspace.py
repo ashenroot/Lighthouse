@@ -218,3 +218,17 @@ async def test_a_rate_limit_is_waited_out_and_shown_as_unknown(config, clock):
 def test_the_default_rate_stays_under_the_providers_daily_allowance(config):
     interval = AdsbAirspace.default_interval
     assert 86400 / interval <= 86400  # adsb.fi allows one request a second
+
+
+@pytest.mark.asyncio
+async def test_adsb_fis_area_shape_is_read_and_its_clock_is_in_seconds(config, clock):
+    data = feeds()
+    data["opendata.adsb.fi"] = adsb_feed([plane("abc123", 3, 3)], clock=clock, shape="aircraft")
+    r = Relay(config, client=make_client(data=data), now=clock)
+    await r.refresh("adsb_airspace")
+    env = r.envelope("adsb_airspace")
+    assert env["status"] == "nominal" and env["data"]["count"] == 1
+    data["opendata.adsb.fi"] = adsb_feed([plane("abc123", 3, 3)], clock=clock, shape="aircraft", now_offset_s=-3600)
+    r = Relay(config, client=make_client(data=data), now=clock)
+    await r.refresh("adsb_airspace")
+    assert "out of step" in r.states["adsb_airspace"].error

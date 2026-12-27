@@ -39,6 +39,28 @@ def clean(value, limit: int) -> str | None:
     return text or None
 
 
+def label(value, limit: int) -> str | None:
+    """Free text from the feed (a type description, an operator): letters, digits, spaces and a few marks, never markup."""
+    text = "".join(c for c in str(value or "") if c.isascii() and (c.isalnum() or c in " -./+&'"))[:limit].strip()
+    return text or None
+
+
+def feed_rows(body) -> list | None:
+    """The aircraft list. adsb.fi's area query calls it `aircraft` and its military query `ac`."""
+    if not isinstance(body, dict):
+        return None
+    rows = body["ac"] if "ac" in body else body.get("aircraft")
+    return rows if isinstance(rows, list) else None
+
+
+def feed_seconds(body: dict) -> float | None:
+    """The feed's own clock in seconds since the epoch. Some endpoints give milliseconds, others seconds."""
+    now = body.get("now")
+    if not num(now):
+        return None
+    return now / 1000 if now > 1e11 else float(now)
+
+
 def compass(x: float, y: float) -> str:
     """Eight-point direction of an offset (x east, y north)."""
     names = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
@@ -97,12 +119,12 @@ class AdsbAirspace(Source):
             raise RateLimited(f"adsb.fi's request limit is reached; asking again in {max(1, round(wait / 60))} min", wait)
         resp.raise_for_status()
         body = resp.json()
-        rows = body["ac"] if isinstance(body, dict) else None
-        if not isinstance(rows, list):
+        rows = feed_rows(body)
+        if rows is None:
             raise SourceError("unexpected response format")
         now = self.ctx.now().timestamp()
-        feed_ms = body.get("now")
-        if num(feed_ms) and abs(now - feed_ms / 1000) > float(self.params["max_feed_age_s"]):
+        feed_s = feed_seconds(body)
+        if feed_s is not None and abs(now - feed_s) > float(self.params["max_feed_age_s"]):
             raise SourceError("the feed's clock is out of step with ours; its data may be stale")
 
         plan = self.plan()
