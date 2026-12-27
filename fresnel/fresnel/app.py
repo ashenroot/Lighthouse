@@ -109,6 +109,41 @@ def create_app(config: Config, relay: Relay | None = None, start_background: boo
 
     vcfg = config.visitors
 
+    @app.middleware("http")
+    async def count_traffic(request: Request, call_next):
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            peer = request.client.host if request.client else None
+            try:
+                address = client_address(peer, request.headers.get(vcfg.client_ip_header), vcfg.client_ip_header)
+                mc = config.metrics
+                relay.metrics.request(
+                    path=request.url.path, method=request.method, status=status, address=address,
+                    agent=request.headers.get("user-agent", ""), referrer=request.headers.get("referer", ""),
+                    host=request.headers.get("host", ""),
+                    country=request.headers.get(mc.country_header) if mc.country_header and peer in ("127.0.0.1", "::1") else None,
+                    owner=is_owner(request, relay) is True, zip_lookup=bool(request.headers.get("x-lighthouse-zip")))
+            except Exception:  # counting must never break a request
+                pass
+
+    @app.get("/v1/metrics")
+    def metrics(request: Request, days: int = 30):
+        """Traffic and relay health for the owner. Needs a token with the admin slot."""
+        owner = is_owner(request, relay)
+        if owner is None:
+            raise HTTPException(401, "bearer token required", headers={"WWW-Authenticate": "Bearer"})
+        if not owner:
+            raise HTTPException(403, "this needs an owner token")
+        if not config.metrics.enabled:
+            raise HTTPException(404, "metrics are turned off")
+        body = relay.metrics.report(max(1, min(days, config.metrics.retention_days)))
+        body["version"] = __version__
+        return JSONResponse(body, headers={"Cache-Control": "no-store", "Vary": "Authorization"})
+
     @app.get("/v1/snapshot")
     async def snapshot(request: Request):
         owner = is_owner(request, relay)

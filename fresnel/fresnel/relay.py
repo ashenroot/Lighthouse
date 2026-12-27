@@ -12,6 +12,7 @@ import httpx
 
 from . import __version__
 from .basemap import Basemap
+from .metrics import Metrics
 from .alerts import Foghorn
 from .config import Config, SourceCfg
 from .mailbox import MailboxPuller
@@ -81,6 +82,7 @@ class Relay:
         )
         self.store = Store(Path(config.server.data_dir))
         self.tokens = TokenStore(Path(config.server.data_dir) / "tokens.json")
+        self.metrics = Metrics(Path(config.server.data_dir) / "metrics", config.metrics, now)
         self.basemap = Basemap(self.client, Path(config.server.data_dir) / "tiles")
         self._tasks: list[asyncio.Task] = []
 
@@ -162,6 +164,7 @@ class Relay:
         except Exception as exc:  # a failing source must never take the relay down
             state.error = describe_error(exc)
             state.consecutive_failures += 1
+            self.metrics.fetch(sid, False)
             if isinstance(exc, KeyRejected):
                 self._recheck[sid] = RECHECK_REJECTED
             else:
@@ -175,6 +178,7 @@ class Relay:
             state.last_success = state.last_attempt
             state.error = None
             state.consecutive_failures = 0
+            self.metrics.fetch(sid, True)
         self.store.save_state(sid, state.to_json())
         await self.foghorn.check_source(sid)
 
@@ -201,6 +205,7 @@ class Relay:
 
     async def stop(self) -> None:
         await self.places.stop()
+        self.metrics.flush()
         await self.foghorn.stop()
         await self.mailbox.stop()
         await self.ntfy_brief.stop()

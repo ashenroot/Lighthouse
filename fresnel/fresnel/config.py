@@ -147,6 +147,26 @@ class PushSlot(Strict):
     max_bytes: int = Field(default=200_000, ge=1024)
 
 
+class MetricsCfg(Strict):
+    """Traffic metrics for the owner (GET /v1/metrics, and the Traffic tab on the board). Counts only; no address is stored."""
+
+    enabled: bool = True
+    retention_days: int = Field(default=90, ge=7, le=730)  # daily records older than this are deleted
+    ignore_ips: list[str] = Field(default_factory=list)  # your own addresses or ranges (CIDR), kept out of the numbers
+    country_header: str | None = "CF-IPCountry"  # country code a proxy such as Cloudflare adds; none when absent
+
+    @field_validator("ignore_ips")
+    @classmethod
+    def _cidrs(cls, v: list[str]) -> list[str]:
+        import ipaddress
+        for item in v:
+            try:
+                ipaddress.ip_network(item, strict=False)
+            except ValueError:
+                raise ValueError(f"ignore_ips entry {item!r} is not an address or CIDR range such as 203.0.113.0/24")
+        return v
+
+
 class Foghorn(Strict):
     """ntfy notifications. Alerts are on whenever a topic is set. The topic name acts as a password."""
 
@@ -198,6 +218,7 @@ class Config(Strict):
     sources: dict[str, SourceCfg] = Field(default_factory=dict)
     push: dict[str, PushSlot] = Field(default_factory=_default_push)
     foghorn: Foghorn = Field(default_factory=Foghorn)
+    metrics: MetricsCfg = Field(default_factory=MetricsCfg)
     mailbox: Mailbox = Field(default_factory=Mailbox)
     brief_ntfy: BriefNtfy = Field(default_factory=BriefNtfy)
     config_path: str | None = Field(default=None, exclude=True)  # set by load_config

@@ -40,6 +40,13 @@ http:
   user_agent: "lighthouse-fresnel (you@example.com)"
   timeout: 20
 
+# Traffic numbers for the owner (board "Traffic" tab, GET /v1/metrics). Counts only; no address is ever stored.
+# metrics:
+#   enabled: true
+#   retention_days: 90
+#   ignore_ips: []             # your own addresses or CIDR ranges
+#   country_header: CF-IPCountry   # only if a proxy such as Cloudflare sends it
+
 # Every source is on by default. Override only what you need.
 # interval and stale_after are seconds (minimum 60). params are per-source thresholds.
 sources:

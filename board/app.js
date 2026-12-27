@@ -7,10 +7,11 @@
   // With no relay URL set, the snapshot is fetched relative to this page, so the board works at / or under
   // a reverse-proxy prefix such as /fresnel/ without editing anything.
   const SNAPSHOT_URL = RELAY ? RELAY + "/v1/snapshot" : "v1/snapshot";
+  const METRICS_URL = RELAY ? RELAY + "/v1/metrics" : "v1/metrics";
   const PREF_KEY = "lighthouse.prefs";
   const INTERVALS = [[0, "Off"], [1, "1m"], [5, "5m"], [15, "15m"], [30, "30m"], [60, "1h"]];
   const TITLES = {
-    brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Airspace", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
+    brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Airspace", traffic: "Traffic", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
     space: "Space weather", tropical: "Tropical", cyber: "Cyber", health: "Health",
     recalls: "Recalls", geo: "Internet outages", cloud: "Cloud & services",
   };
@@ -20,6 +21,7 @@
   const GROUPS = [
     { id: "now", label: "Now", panels: ["local", "water", "airfire", "tropical"] },
     { id: "aviation", label: "Aviation", panels: ["transport", "airspace"] },
+    { id: "traffic", label: "Traffic", panels: ["traffic"] },
     { id: "infra", label: "Infrastructure", panels: ["grid", "supply", "finance", "federal", "cyber", "cloud", "space"] },
     { id: "health", label: "Health", panels: ["health", "recalls"] },
     { id: "world", label: "World", panels: ["geo", "headlines"] },
@@ -101,7 +103,7 @@
   const place = { zip: zipOf(store.get(ZIP_KEY)), key: store.get(OWNER_KEY) };
 
   // ---------- state ----------
-  const state = { snap: null, etag: null, lastOk: null, error: null, notice: null, fast: 0, nextAt: null, loading: false, visible: [], refocus: null, setupOpen: false, folds: {} };
+  const state = { snap: null, etag: null, lastOk: null, error: null, notice: null, fast: 0, nextAt: null, loading: false, visible: [], refocus: null, setupOpen: false, folds: {}, metrics: null, metricsLoading: false };
   let dragId = null;
 
   // ---------- row renderers, one per source ----------
@@ -738,6 +740,7 @@
       m.push = (m.push || []).concat(env);
       m.status = m.envs.length ? m.status : env.status;
     }
+    if (snap.place && snap.place.role === "owner") model.traffic = { id: "traffic", status: "info", envs: [] };  // the owner's own view of who uses the board
     return model;
   }
 
@@ -767,7 +770,9 @@
   function panelEl(m, snap, index) {
     const title = TITLES[m.id] || m.id.charAt(0).toUpperCase() + m.id.slice(1);
     let body, foot;
-    if (m.id === "brief") {
+    if (m.id === "traffic") {
+      body = trafficBody(); foot = null;
+    } else if (m.id === "brief") {
       const r = briefPanel((m.push || []).find((e) => e.id === "brief"), snap);
       body = r.body; foot = null;
     } else if (!m.envs.length && m.push) {
@@ -786,7 +791,7 @@
     }, ondragend: () => { dragId = null; document.querySelectorAll(".panel").forEach((p) => p.classList.remove("dragging", "over")); } },
       h("h2", {}, title),
       h("div", { class: "hd-right" }, mv(-1, "earlier"), mv(1, "later"), h("span", { class: "badge " + m.status }, STATE_TEXT[m.status] || m.status)));
-    const el = h("section", { class: "panel" + (m.id === "brief" || m.id === "headlines" || m.id === "airspace" ? " wide" : ""), id: "panel-" + m.id, "aria-label": title,
+    const el = h("section", { class: "panel" + (m.id === "brief" || m.id === "headlines" || m.id === "airspace" || m.id === "traffic" ? " wide" : ""), id: "panel-" + m.id, "aria-label": title,
       ondragover: (ev) => { if (dragId && dragId !== m.id) { ev.preventDefault(); el.classList.add("over"); } },
       ondragleave: () => el.classList.remove("over"),
       ondrop: (ev) => { ev.preventDefault(); el.classList.remove("over"); if (dragId) reorder(dragId, m.id); } },
@@ -961,8 +966,70 @@
       ? [h("div", { class: "empty wide-note" }, "Every panel in this tab is hidden. Click its tile above to show it again.")]
       : mine.map((id, i) => panelEl(model[id], snap, i))));
     packPanels();
+    if (model.traffic && (current === "traffic" || current === "all") && !state.metricsLoading && (!state.metrics || Date.now() - state.metrics.at > 120000)) loadMetrics();
     renderSetup(snap.setup || []);
     $("relay-info").textContent = `Fresnel relay · schema ${snap.schema} · ${Object.keys(snap.sources).length} sources`;
+  }
+
+  // ---------- traffic (owner only) ----------
+  async function loadMetrics() {
+    state.metricsLoading = true;
+    try {
+      const r = await fetch(METRICS_URL + "?days=30", { headers: { Authorization: "Bearer " + place.key }, cache: "no-store" });
+      if (r.ok) state.metrics = { at: Date.now(), data: await r.json() };
+      else state.metrics = { at: Date.now(), error: r.status === 404 ? "Traffic metrics are turned off on the relay (metrics.enabled)." : `The relay answered HTTP ${r.status}.` };
+    } catch (err) {
+      state.metrics = { at: Date.now(), error: "Cannot reach the relay." };
+    } finally {
+      state.metricsLoading = false;
+      render();
+    }
+  }
+
+  function trafficBody() {
+    const m = state.metrics;
+    if (!m) return h("div", { class: "empty" }, "Loading traffic…");
+    if (m.error) return h("div", { class: "empty" }, m.error);
+    const d = m.data, days = d.days, today = days[days.length - 1], n = (v) => Number(v).toLocaleString();
+    const SVG = "http://www.w3.org/2000/svg";
+    const sv = (tag, attrs, text) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, String(v)); if (text != null) e.textContent = text; return e; };
+    // One series as thin bars on a quiet baseline; each bar names its own value on hover, and the numbers are in the table below.
+    const bars = (values, labels, title, unit, W, H) => {
+      const top = 14, bottom = 16, max = Math.max(1, ...values), gap = W > 800 ? 4 : 2, bw = (W - 30) / values.length - gap;
+      const svg = sv("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title });
+      svg.append(sv("text", { class: "ax", x: 0, y: 9 }, n(max)), sv("line", { class: "base", x1: 30, y1: H - bottom, x2: W, y2: H - bottom }));
+      values.forEach((v, i) => {
+        const bh = Math.max(v ? 2 : 0, ((H - top - bottom) * v) / max), x = 30 + i * (bw + gap);
+        const g = sv("g", { class: "bar" });
+        g.append(sv("title", {}, `${labels[i]}: ${n(v)} ${unit}`), sv("rect", { class: "hit", x, y: 0, width: bw + gap, height: H - bottom }),
+          sv("rect", { class: "fill", x, y: H - bottom - bh, width: bw, height: bh, rx: Math.min(3, bw / 2) }));
+        svg.append(g);
+      });
+      svg.append(sv("text", { class: "ax", x: 30, y: H - 3 }, labels[0]), sv("text", { class: "ax", x: W, y: H - 3, "text-anchor": "end" }, labels[labels.length - 1]));
+      return svg;
+    };
+    const shift = Math.round(-new Date().getTimezoneOffset() / 60);
+    const local = d.hours.map((_, i) => d.hours[(i - shift + 24) % 24]);
+    const total = (list) => list.reduce((a, [, v]) => a + v, 0);
+    const table = (title, list, note) => h("div", { class: "tcard" }, h("h3", {}, title),
+      list.length ? list.map(([k, v]) => row(clip(k, 40), `${n(v)} · ${Math.round((100 * v) / total(list))}%`)) : h("div", { class: "sub" }, note || "Nothing recorded yet."));
+    const kpi = (label, value, sub) => h("div", { class: "kpi" }, h("div", { class: "kv" }, n(value)), h("div", { class: "kl" }, label), h("div", { class: "sub" }, sub));
+    const t = d.totals, fails = Object.entries(d.fetches).filter(([, [, bad]]) => bad).sort((a, b) => b[1][1] - a[1][1]);
+    const up = d.uptime_s >= 86400 ? `${Math.floor(d.uptime_s / 86400)} d ${Math.floor((d.uptime_s % 86400) / 3600)} h` : `${Math.floor(d.uptime_s / 3600)} h ${Math.floor((d.uptime_s % 3600) / 60)} min`;
+    return h("div", { class: "traffic" },
+      h("div", { class: "kpis" }, kpi("Visitors today", today.visitors, "UTC day"), kpi("Visits today", today.visits, "30 min gap starts a new one"),
+        kpi("Page loads today", today.page_loads, "board opened"), kpi("Visitors, 30 days", t.visitor_days, "added up per day"), kpi("Robots, 30 days", t.bot_requests, "requests, kept out of visitors")),
+      h("div", { class: "tcard wide" }, h("h3", {}, "Visitors per day"), bars(days.map((x) => x.visitors), days.map((x) => x.day.slice(5)), "Visitors per day, last 30 days", "visitors", 1200, 170)),
+      h("div", { class: "tgrid" },
+        h("div", { class: "tcard" }, h("h3", {}, "Page loads by hour (your time)"), bars(local, local.map((_, i) => `${i}:00`), "Page loads by hour of day", "page loads", 400, 130)),
+        table("Referrers", d.top.referrers), table("Browsers", d.top.browsers), table("Systems", d.top.systems), table("Devices", d.top.devices),
+        table("Countries", d.top.countries, "No country data. It needs a proxy such as Cloudflare that sends the country."), table("Not found (probes)", d.top.not_found, "None."),
+        h("div", { class: "tcard" }, h("h3", {}, "Relay"), row("Version", d.version), row("Uptime", up), row("ZIP lookups, 30 days", n(t.zip_lookups)), row("Map tiles served", n(t.tiles)), row("Server errors", n(t.errors)),
+          fails.length ? fails.slice(0, 6).map(([sid, [ok, bad]]) => row(clip(sid, 28), `${n(bad)} failed of ${n(ok + bad)}`, { tone: "active" })) : row("Feed failures", "None", { tone: "ok" }))),
+      fold("traffic_days", "Daily numbers", `${days.length} days`, [
+        h("div", { class: "dtable", role: "table" }, h("div", { class: "dt-row dt-head", role: "row" }, ["Day", "Visitors", "Visits", "Page loads", "API", "Robots"].map((x) => h("span", { role: "columnheader" }, x))),
+          days.slice().reverse().map((x) => h("div", { class: "dt-row", role: "row" }, [x.day, n(x.visitors), n(x.visits), n(x.page_loads), n(x.api_requests), n(x.bot_requests)].map((v) => h("span", { role: "cell" }, v)))))]),
+      h("div", { class: "sub traf-note" }, "No address is stored. Visitors are told apart by a hash that is kept in memory and replaced every day, so a restart can count someone twice and nobody can be followed from one day to the next. Your own requests are left out."));
   }
 
   // ---------- loading ----------

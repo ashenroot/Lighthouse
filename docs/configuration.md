@@ -116,6 +116,22 @@ visitors:
 
 The owner is a token with the `admin` slot (`fresnel token add me --slots admin`). It gets every placeable source at its normal interval with none of these limits.
 
+## `metrics`
+
+Traffic numbers for you, in the manner of a web-log report: visitors, visits, page loads, browsers, systems, devices, referrers, countries, probes for pages that do not exist, and how often each feed has failed. Read them on the board's **Traffic** tab or from `GET /v1/metrics`. Both need an owner token (the `admin` slot) and are invisible to everyone else.
+
+```yaml
+metrics:
+  enabled: true
+  retention_days: 90         # daily records older than this are deleted
+  ignore_ips: []             # your own addresses or CIDR ranges, kept out of the numbers
+  country_header: CF-IPCountry   # a proxy such as Cloudflare sends the country here; without one there is no country data
+```
+
+No address, ZIP Code or browser string is ever written down. Each request is counted into that day's record (`data/metrics/YYYY-MM-DD.json`, counts only). To tell one visitor from another the relay keeps a keyed hash of address and browser string in memory; the key is random and replaced every day. So nobody can be followed from one day to the next, a restart makes the relay forget who it saw earlier that day (a visitor may then be counted twice that day), and the files on disk cannot be turned back into addresses. Days are UTC.
+
+Counted as visitors: requests that open the board or poll the API from something that looks like a browser. Kept out and counted on their own line: robots (by their browser string, so uptime monitors and scanners land here), requests with your owner token, and `ignore_ips`. Page loads and referrers are only seen when Fresnel itself serves the board (`server.board_dir`); if the board is hosted elsewhere, only API use is counted. Behind a reverse proxy the visitor's address comes from `visitors.client_ip_header`, so set that correctly or every visitor will look like one.
+
 ## `http`
 
 ```yaml
