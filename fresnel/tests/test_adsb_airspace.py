@@ -167,9 +167,28 @@ async def test_a_feed_with_the_wrong_shape_or_a_stale_clock_fails_visibly(config
 
 
 @pytest.mark.asyncio
-async def test_a_visitors_zip_view_does_not_fetch_it(config, clock):
-    from fresnel.sources import REGISTRY
-    assert REGISTRY["adsb_airspace"].place == "admin" and REGISTRY["adsb_airspace"].tier == "fragile"
+async def test_a_visitors_zip_view_gets_its_own_picture_and_map(tmp_path, clock):
+    from conftest import feeds as feed_set
+    from fresnel.config import Config
+    config = Config.model_validate({
+        "location": {"name": "Kansas City, MO", "lat": 39.1012, "lon": -94.5783, "state": "MO", "county_fips": "29095"},
+        "server": {"data_dir": str(tmp_path / "data")}, "sources": {"faa_airports": {"params": {"airports": ["mci"]}}}})
+    data = feed_set()
+    data["opendata.adsb.fi"] = adsb_feed(lambda req: [{"hex": "abc123", "flight": "N1", "t": "C172", "alt_baro": 4000, "gs": 100, "track": 90,
+                                                      "lat": float(str(req.url).split("/lat/")[1].split("/")[0]), "lon": float(str(req.url).split("/lon/")[1].split("/")[0]), "seen_pos": 1}] if "/lat/" in str(req.url) else [], clock=clock, shape="aircraft")
+    relay = Relay(config, client=make_client(data=data), now=clock)
+    snap = await relay.places.snapshot("30213", False, "203.0.113.5")  # Fulton County, GA
+    env = snap["sources"]["adsb_airspace"]
+    assert env["fetch"]["ok"] and env["data"]["count"] == 1 and env["data"]["map"]["tiles"]
+    assert "adsb_airspace" not in {item["id"] for item in snap["linked"]}
+    assert relay.basemap.allowed(env["data"]["map"]["z"], *env["data"]["map"]["tiles"][0])  # the visitor's window can be drawn
+    assert relay.places.ttl("adsb_airspace", False) == 300  # reused for five minutes per place
+
+
+@pytest.mark.asyncio
+async def test_loitering_needs_several_fixes_not_two(config, clock):
+    env = await orbit(config, clock, 10, lambda t: [circling(t)] if t in (0, 10) else [])
+    assert env["status"] == "nominal"
 
 
 @pytest.mark.asyncio

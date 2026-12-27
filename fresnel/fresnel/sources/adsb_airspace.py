@@ -29,6 +29,7 @@ FLAG_EMERGENCIES = {"general": "emergency", "nordo": "radio failure", "unlawful"
 MAX_LISTED = 150  # aircraft in the published list, nearest first
 MIN_SPEED_KT = 30  # slower than this and it is on the ground or hovering outside what the loiter rule describes
 MAX_QUERY_NM = 100
+MIN_TRACK_POINTS = 3  # fixes on one aircraft before it can be called loitering
 
 
 GAP_S = 1.2  # adsb.fi allows one request a second; every source that asks it waits its turn
@@ -91,8 +92,9 @@ class AdsbAirspace(Source):
     page = PAGE
     tier = "fragile"
     default_interval = 60  # adsb.fi allows one request a second
-    # The owner's place only: a visitor's ZIP does not make this feed fetch for their place.
-    place = "admin"
+    # A visitor's ZIP gets its own picture, fetched at most once per `ttl_by_source` window (five minutes by default) and only
+    # while someone is looking; the map tiles come from the relay's cache, so a visitor's browser never contacts OpenStreetMap.
+    place = "visitor"
     # width_nm, height_nm: the window of map, in nautical miles. low_ft: altitude (feet above sea level, so add your
     # ground elevation) below which an aircraft counts as low. loiter_min / orbit_nm: an aircraft low for this many minutes
     # and never farther than this from its own average position is loitering. squawks: codes that turn the panel active.
@@ -224,8 +226,8 @@ class AdsbAirspace(Source):
             pts.append((now, a["x"], a["y"]))
             while pts and now - pts[0][0] > window + self.interval * 2:
                 pts.pop(0)
-            if now - pts[0][0] < window:
-                continue
+            if now - pts[0][0] < window or len(pts) < MIN_TRACK_POINTS:
+                continue  # a place nobody has looked at for a few minutes has too few fixes to say an aircraft is circling
             cx, cy = sum(p[1] for p in pts) / len(pts), sum(p[2] for p in pts) / len(pts)
             if max(hypot(p[1] - cx, p[2] - cy) for p in pts) > orbit:
                 continue

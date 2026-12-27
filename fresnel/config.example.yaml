@@ -18,7 +18,7 @@ location:
 # visitors:
 #   enabled: true
 #   ttl_seconds: 3600
-#   ttl_by_source: {nws_alerts: 900}
+#   ttl_by_source: {nws_alerts: 900, adsb_airspace: 300}
 #   new_zips_per_hour: 3
 #   requests_per_minute: 60
 #   max_places: 200

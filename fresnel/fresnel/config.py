@@ -101,7 +101,7 @@ class Visitors(Strict):
 
     enabled: bool = True  # false: ignore visitors' ZIP codes (the owner token still works)
     ttl_seconds: int = Field(default=3600, ge=300)  # how long a place's data is reused before it is fetched again
-    ttl_by_source: dict[str, int] = Field(default_factory=lambda: {"nws_alerts": 900})  # faster for sources where an hour is too long
+    ttl_by_source: dict[str, int] = Field(default_factory=lambda: {"nws_alerts": 900, "adsb_airspace": 300})  # faster for sources where an hour is too long
     new_zips_per_hour: int = Field(default=3, ge=1)  # per visitor address; places already cached do not count
     requests_per_minute: int = Field(default=60, ge=1)  # per visitor address, for requests that name a ZIP
     max_places: int = Field(default=200, ge=1)  # places kept in memory; the least recently used is dropped

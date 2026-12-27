@@ -81,7 +81,7 @@ The latest brief, as a push envelope. `GET /v1/brief/YYYY-MM-DD` returns the arc
 
 ## `GET /v1/map/{z}/{x}/{y}.png`
 
-A basemap tile for the Local airspace and Military aircraft panels (OpenStreetMap, cached on the relay). It answers only for the tiles of a window the panel is currently showing (yours, or a ZIP place you are viewing as owner), listed in the `adsb_airspace` data under `map.tiles`, and is `404` for anything else.
+A basemap tile for the Local airspace and Military aircraft panels (OpenStreetMap, cached on the relay). It answers only for the tiles of a window the panel is currently showing (yours, or the ZIP place you are viewing), listed in the `adsb_airspace` data under `map.tiles`, and is `404` for anything else.
 
 ## `GET /v1/metrics`
 

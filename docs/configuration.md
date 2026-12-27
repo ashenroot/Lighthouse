@@ -90,7 +90,7 @@ Everyone who opens the board sees your place by default. A visitor can also type
 visitors:
   enabled: true            # false: ignore visitors' ZIP codes (an owner token still works)
   ttl_seconds: 3600        # a place's data is reused this long before it is fetched again
-  ttl_by_source: {nws_alerts: 900}
+  ttl_by_source: {nws_alerts: 900, adsb_airspace: 300}
   new_zips_per_hour: 3     # per visitor address; places already cached do not count
   requests_per_minute: 60  # per visitor address, for requests that name a ZIP
   max_places: 200          # places kept in memory; the least recently used is dropped
@@ -105,7 +105,7 @@ visitors:
 |---|---|
 | `enabled` | Turns visitor ZIP lookups on or off. Off, a visitor's ZIP is ignored and the answer says so. The owner token is not affected. |
 | `ttl_seconds` | How long a place's data is reused, however many visitors ask. At least five minutes, and never less than the source's own interval. |
-| `ttl_by_source` | Shorter reuse for sources where an hour is too long. NWS alerts default to 15 minutes. |
+| `ttl_by_source` | Shorter reuse for sources where an hour is too long. NWS alerts default to 15 minutes and Local airspace to 5. |
 | `new_zips_per_hour` | How many places not yet cached one address may start per hour. A place someone else already asked for is free. |
 | `requests_per_minute` | Requests naming a ZIP per address per minute. |
 | `max_places` | Upper bound on places held in memory. |
