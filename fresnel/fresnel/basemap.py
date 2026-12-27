@@ -22,6 +22,7 @@ MIN_Z, MAX_Z = 5, 10  # zoom 10 shows towns and main roads; nothing finer is eve
 CACHE_SECONDS = 30 * 86400
 RETRY_AFTER_FAILURE = 600  # seconds before a tile that failed to load is asked for again
 MAX_BYTES = 250_000
+MAX_GRANTED = 400  # tiles allowed at once, a few dozen places' windows
 PNG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -60,6 +61,20 @@ class Basemap:
         self.root = Path(root)
         self._locks: dict[tuple, asyncio.Lock] = {}
         self._failed: dict[tuple, float] = {}
+        self._granted: dict[tuple, float] = {}
+
+    def grant(self, z: int, tiles: list) -> None:
+        """Allow these tiles to be served for a day. Every place the relay is showing, the owner's and any ZIP the owner
+        is looking at, grants its own window; nothing else can be asked for."""
+        expires = time.time() + 86400
+        for x, y in tiles:
+            self._granted[(z, x, y)] = expires
+        if len(self._granted) > MAX_GRANTED:
+            for key, _ in sorted(self._granted.items(), key=lambda kv: kv[1])[: len(self._granted) - MAX_GRANTED]:
+                del self._granted[key]
+
+    def allowed(self, z: int, x: int, y: int) -> bool:
+        return self._granted.get((z, x, y), 0) > time.time()
 
     def _path(self, z: int, x: int, y: int) -> Path:
         return self.root / str(z) / str(x) / f"{y}.png"

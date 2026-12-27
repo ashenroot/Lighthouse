@@ -100,6 +100,7 @@ class AdsbAirspace(Source):
             raise SourceError("the feed's clock is out of step with ours; its data may be stale")
 
         plan = self.plan()
+        self.ctx.grant_tiles(plan["z"], plan["tiles"])
         aircraft = []
         for a in rows:
             if not isinstance(a, dict) or not (num(a.get("lat")) and num(a.get("lon"))):

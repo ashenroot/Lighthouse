@@ -29,6 +29,7 @@ class Context:
     now: Callable[[], datetime]
     keys: Callable[[str], str | None] = lambda name: None  # name -> the key, read fresh each time
     peer: Callable[[str], dict | None] = lambda sid: None  # source id -> its data, only while that source's last fetch worked
+    grant_tiles: Callable[[int, list], None] = lambda z, tiles: None  # a source that draws a map says which basemap tiles it is showing
 
 
 @dataclass

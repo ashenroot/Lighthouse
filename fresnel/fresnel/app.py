@@ -132,10 +132,8 @@ def create_app(config: Config, relay: Relay | None = None, start_background: boo
 
     @app.get("/v1/map/{z}/{x}/{y}.png")
     async def map_tile(z: int, x: int, y: int):
-        """A basemap tile for the Airspace panel. Only the tiles of the panel's own window are served."""
-        src = relay.sources.get("adsb_airspace")
-        plan = src.plan() if src is not None else None
-        if plan is None or z != plan["z"] or [x, y] not in plan["tiles"]:
+        """A basemap tile for the Airspace panel. Only tiles of a window the panel is currently showing are served."""
+        if not relay.basemap.allowed(z, x, y):
             raise HTTPException(404, "no such tile")
         png = await relay.basemap.tile(z, x, y)
         if png is None:

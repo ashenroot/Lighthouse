@@ -56,14 +56,36 @@ def app_for(config, clock, tmp_path, seen):
     return relay, TestClient(create_app(config, relay=relay, start_background=False))
 
 
-def test_the_endpoint_serves_only_the_panels_own_tiles(config, clock, tmp_path):
+@pytest.mark.asyncio
+async def test_the_endpoint_serves_only_tiles_of_windows_being_shown(config, clock, tmp_path):
     seen = []
     relay, api = app_for(config, clock, tmp_path, seen)
+    plan = relay.sources["adsb_airspace"].plan()
+    x, y = plan["tiles"][0]
     with api:
-        plan = relay.sources["adsb_airspace"].plan()
-        x, y = plan["tiles"][0]
+        assert api.get(f"/v1/map/{plan['z']}/{x}/{y}.png").status_code == 404  # nothing is being shown before the first fetch
+        await relay.refresh("adsb_airspace")
         ok = api.get(f"/v1/map/{plan['z']}/{x}/{y}.png")
         assert ok.status_code == 200 and ok.headers["content-type"] == "image/png" and ok.content == PNG
         assert api.get(f"/v1/map/{plan['z']}/{x + 50}/{y}.png").status_code == 404
         assert api.get(f"/v1/map/{plan['z'] - 1}/{x}/{y}.png").status_code == 404
         assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_another_place_the_owner_is_viewing_gets_its_own_tiles(config, clock, tmp_path):
+    import dataclasses
+    from fresnel.config import SourceCfg
+    from fresnel.sources import REGISTRY
+    seen = []
+    relay, api = app_for(config, clock, tmp_path, seen)
+    owner = relay.sources["adsb_airspace"]
+    elsewhere = config.location.model_copy(update={"lat": 33.75, "lon": -84.39})
+    other = REGISTRY["adsb_airspace"](SourceCfg(), dataclasses.replace(owner.ctx, location=elsewhere))
+    await other.fetch()
+    z = other.plan()["z"]
+    tiles = other.plan()["tiles"]
+    assert tiles and tiles != owner.plan()["tiles"]
+    with api:
+        x, y = tiles[0]
+        assert api.get(f"/v1/map/{z}/{x}/{y}.png").status_code == 200

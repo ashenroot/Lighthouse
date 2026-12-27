@@ -81,7 +81,7 @@ The latest brief, as a push envelope. `GET /v1/brief/YYYY-MM-DD` returns the arc
 
 ## `GET /v1/map/{z}/{x}/{y}.png`
 
-A basemap tile for the Airspace panel (OpenStreetMap, cached on the relay). It answers only for the tiles of the panel's own window, listed in the `adsb_airspace` data under `map.tiles`, and is `404` for anything else, or when that source is not configured.
+A basemap tile for the Airspace panel (OpenStreetMap, cached on the relay). It answers only for the tiles of a window the panel is currently showing (yours, or a ZIP place you are viewing as owner), listed in the `adsb_airspace` data under `map.tiles`, and is `404` for anything else.
 
 ## `GET /v1/push/{slot}`
 
