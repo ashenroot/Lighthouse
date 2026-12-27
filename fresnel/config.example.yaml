@@ -84,7 +84,8 @@ sources:
       active_min: IFR                 # MVFR | IFR | LIFR: category that turns the panel active
   adsb_airspace:
     params:
-      radius_nm: 25                   # aircraft within this distance (5 to 100)
+      width_nm: 50                    # the map window, in nautical miles (10 to 140)
+      height_nm: 30
       low_ft: 3000                    # feet above sea level; add your ground elevation
       # loiter_min: 10                # minutes low and circling one small area before it turns the panel active
       # ignore_near: [[4, -6]]        # an airfield, as [east, north] nautical miles from the centre

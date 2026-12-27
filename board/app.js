@@ -218,29 +218,73 @@
     adsb_airspace(e, d) {
       const SVG = "http://www.w3.org/2000/svg";
       const sv = (tag, attrs, text) => { const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v)); if (text != null) n.textContent = text; return n; };
-      const C = 100, R = 88, px = (nm) => (nm * R) / d.radius_nm;
-      const svg = sv("svg", { class: "scope", viewBox: "0 0 200 200", role: "img", "aria-label": `Radar scope: ${d.count} aircraft within ${d.radius_nm} nautical miles` });
-      svg.append(sv("title", {}, `${d.count} aircraft within ${d.radius_nm} nm`));
-      [1 / 3, 2 / 3, 1].forEach((f) => svg.append(sv("circle", { class: "ring", cx: C, cy: C, r: R * f })));
-      svg.append(sv("line", { class: "ring", x1: C - R, y1: C, x2: C + R, y2: C }), sv("line", { class: "ring", x1: C, y1: C - R, x2: C, y2: C + R }));
-      svg.append(sv("text", { class: "lbl", x: C, y: 9, "text-anchor": "middle" }, "N"));
-      svg.append(sv("text", { class: "lbl", x: C + R - 2, y: C - 2, "text-anchor": "end" }, `${Math.round(d.radius_nm)} nm`));
-      svg.append(sv("path", { class: "home", d: `M${C - 4} ${C}H${C + 4}M${C} ${C - 4}V${C + 4}` }));
+      const W = 1000, H = Math.round((W * d.height_nm) / d.width_nm);
+      const svg = sv("svg", { class: "map", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Map of ${d.count} aircraft in view, about ${Math.round(d.width_nm)} by ${Math.round(d.height_nm)} nautical miles` });
+      svg.style.aspectRatio = `${W} / ${H}`;
+      svg.append(sv("title", {}, `${d.count} aircraft in view`));
+      // Basemap tiles come from the relay, which keeps them cached; if they do not load the aircraft still show on the dark ground.
+      if (d.map) {
+        const [x0, y0, x1, y1] = d.map.view, k = W / (x1 - x0), base = RELAY ? RELAY + "/v1/map/" : "v1/map/";
+        const tiles = sv("g", { class: "tiles" });
+        d.map.tiles.forEach(([tx, ty]) => {
+          const img = sv("image", { href: `${base}${d.map.z}/${tx}/${ty}.png`, x: ((tx - x0) * k).toFixed(2), y: ((ty - y0) * k).toFixed(2), width: (k + 0.6).toFixed(2), height: (k + 0.6).toFixed(2) });
+          img.addEventListener("error", () => img.remove());
+          tiles.append(img);
+        });
+        svg.append(tiles);
+      }
+      const where = (x) => { const m = Math.hypot(x.x, x.y); return m < 1 ? "overhead" : `${m.toFixed(0)} nm ${["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(((Math.atan2(x.x, x.y) * 180 / Math.PI + 360) % 360) / 45) % 8]}`; };
+      const name = (a) => a.call || a.reg || "unidentified";
+      const marks = new Map(), rows = new Map();
+      const light = (i, on) => {
+        const m = marks.get(i), r = rows.get(i);
+        if (m) { m.classList.toggle("hl", on); if (on) svg.append(m); }
+        if (r) r.classList.toggle("hl", on);
+      };
+      let pinned = null;
+      const pin = (i) => { if (pinned != null) light(pinned, false); pinned = pinned === i ? null : i; if (pinned != null) light(pinned, true); };
       // Aircraft are triangles pointing along their track; a ring marks the ones that turn the panel active.
       d.aircraft.forEach((a) => {
-        const g = sv("g", { class: "ac " + a.state, transform: `translate(${C + px(a.x)} ${C - px(a.y)})` });
-        if (a.state === "emergency" || a.state === "loiter") g.append(sv("circle", { class: "halo", r: 7 }));
-        g.append(sv("polygon", { points: "0,-4.5 3.2,3.5 -3.2,3.5", transform: `rotate(${a.trk == null ? 0 : a.trk})` }));
+        const g = sv("g", { class: "ac " + a.state, transform: `translate(${(a.u * W).toFixed(1)} ${(a.v * H).toFixed(1)})` });
+        if (a.state === "emergency" || a.state === "loiter") g.append(sv("circle", { class: "halo", r: 26 }));
+        g.append(sv("circle", { class: "hit", r: 20 }));
+        g.append(sv("polygon", { points: "0,-15 11,12 -11,12", transform: `rotate(${a.trk == null ? 0 : a.trk})` }));
+        const tag = sv("g", { class: "tag", "aria-hidden": "true", transform: `translate(0 ${a.v * H > 60 ? -26 : 40})` });
+        tag.append(sv("text", { class: "tagbg", "text-anchor": a.u > 0.8 ? "end" : a.u < 0.2 ? "start" : "middle" }, name(a)), sv("text", { class: "tagfg", "text-anchor": a.u > 0.8 ? "end" : a.u < 0.2 ? "start" : "middle" }, name(a)));
+        g.append(tag);
+        g.addEventListener("pointerenter", () => light(a.i, true));
+        g.addEventListener("pointerleave", () => { if (pinned !== a.i) light(a.i, false); });
+        g.addEventListener("click", () => pin(a.i));
+        marks.set(a.i, g);
         svg.append(g);
       });
+      const alt = (a) => (a.alt == null ? "—" : a.alt >= 18000 ? `FL${Math.round(a.alt / 100)}` : `${a.alt.toLocaleString()} ft`);
+      const list = h("div", { class: "aclist", role: "list" },
+        h("div", { class: "ac-row ac-head", role: "presentation" }, ["Aircraft", "Type", "Alt", "Speed", "Heading", "From centre"].map((t) => h("span", {}, t))),
+        d.aircraft.map((a) => {
+          const r = h("div", { class: "ac-row " + a.state, role: "listitem", tabindex: "0", title: [a.reg, a.state === "low" ? "low" : a.state === "emergency" ? "emergency" : a.state === "loiter" ? "circling" : ""].filter(Boolean).join(" · ") || null },
+            h("span", { class: "nm" }, name(a), a.call && a.reg ? h("span", { class: "sub" }, " " + a.reg) : null),
+            h("span", {}, a.type || "—"), h("span", {}, alt(a)), h("span", {}, a.gs == null ? "—" : `${a.gs} kt`),
+            h("span", {}, a.trk == null ? "—" : `${String(a.trk).padStart(3, "0")}°`), h("span", {}, where(a)));
+          r.addEventListener("pointerenter", () => light(a.i, true));
+          r.addEventListener("pointerleave", () => { if (pinned !== a.i) light(a.i, false); });
+          r.addEventListener("focus", () => light(a.i, true));
+          r.addEventListener("blur", () => { if (pinned !== a.i) light(a.i, false); });
+          r.addEventListener("click", () => pin(a.i));
+          rows.set(a.i, r);
+          return r;
+        }));
+      if (!d.aircraft.length) list.append(h("div", { class: "sub ac-none" }, "No aircraft in view."));
       const active = { url: e.source_url, tone: "active" };
-      const rows = [row("Aircraft in range", `${d.count} within ${d.radius_nm} nm`, { url: e.source_url }),
+      const out = [row("Aircraft in view", `${d.count}`, { url: e.source_url }),
         row("Low", `${d.low} below ${d.low_ft.toLocaleString()} ft`, { url: e.source_url })];
-      const where = (x) => { const m = Math.hypot(x.x, x.y); return m < 1 ? "overhead" : `${m.toFixed(0)} nm ${["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(((Math.atan2(x.x, x.y) * 180 / Math.PI + 360) % 360) / 45) % 8]}`; };
-      d.emergencies.forEach((x) => rows.push(row(x.squawk ? `Squawk ${x.squawk}` : "Emergency flag", `${x.what} · ${where(x)}${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`, active)));
-      d.loitering.forEach((x) => rows.push(row("Low and circling", `${where(x)} · ${x.minutes}+ min${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`, active)));
-      rows.push(h("div", { class: "scope-wrap" }, svg, h("div", { class: "sub scope-key" }, "Aircraft point along their track · highlighted = low · ringed = emergency or circling · centre is approximate")));
-      return rows;
+      d.emergencies.forEach((x) => out.push(row(x.squawk ? `Squawk ${x.squawk}` : "Emergency flag", `${x.what} · ${where(x)}${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`, active)));
+      d.loitering.forEach((x) => out.push(row("Low and circling", `${where(x)} · ${x.minutes}+ min${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`, active)));
+      const attribution = d.map ? h("a", { class: "map-credit", href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, d.map.attribution) : null;
+      out.push(h("div", { class: "map-wrap" }, svg, attribution),
+        h("div", { class: "sub scope-key" }, "North is up · triangles point along the track · teal = low · ringed = emergency or circling · centre is approximate"),
+        list);
+      return out;
     },
     stb_rail_service(e, d) {
       const fmt = (n, unit) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}${unit}`;
@@ -710,7 +754,7 @@
     }, ondragend: () => { dragId = null; document.querySelectorAll(".panel").forEach((p) => p.classList.remove("dragging", "over")); } },
       h("h2", {}, title),
       h("div", { class: "hd-right" }, mv(-1, "earlier"), mv(1, "later"), h("span", { class: "badge " + m.status }, STATE_TEXT[m.status] || m.status)));
-    const el = h("section", { class: "panel" + (m.id === "brief" || m.id === "headlines" ? " wide" : ""), id: "panel-" + m.id, "aria-label": title,
+    const el = h("section", { class: "panel" + (m.id === "brief" || m.id === "headlines" || m.id === "airspace" ? " wide" : ""), id: "panel-" + m.id, "aria-label": title,
       ondragover: (ev) => { if (dragId && dragId !== m.id) { ev.preventDefault(); el.classList.add("over"); } },
       ondragleave: () => el.classList.remove("over"),
       ondrop: (ev) => { ev.preventDefault(); el.classList.remove("over"); if (dragId) reorder(dragId, m.id); } },

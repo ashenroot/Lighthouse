@@ -79,6 +79,10 @@ For monitoring. Always answers when the relay is running.
 
 The latest brief, as a push envelope. `GET /v1/brief/YYYY-MM-DD` returns the archived brief for a date, or `404`.
 
+## `GET /v1/map/{z}/{x}/{y}.png`
+
+A basemap tile for the Airspace panel (OpenStreetMap, cached on the relay). It answers only for the tiles of the panel's own window, listed in the `adsb_airspace` data under `map.tiles`, and is `404` for anything else, or when that source is not configured.
+
 ## `GET /v1/push/{slot}`
 
 The latest content for a slot (`brief`, or `context` if you enabled it), wrapped in an envelope with `status: info`, when it was received, who sent it, and whether it is stale. An unknown slot is `404`.

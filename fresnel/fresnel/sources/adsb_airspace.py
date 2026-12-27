@@ -1,20 +1,23 @@
 """Overhead aircraft (adsb.lol community ADS-B feed, no key).
 
-One request a minute for every aircraft within `radius_nm` of the configured place, from adsb.lol, a free community
-aggregator of volunteer ADS-B receivers. It has no SLA and may add limits or a key later, so the source is "fragile":
-a failed or stale fetch shows as unknown, never as an empty sky. The query is centred on the same rounded coordinates the
-relay publishes (about 11 km), and aircraft are reported as offsets in nautical miles from that point, so the panel
-cannot reveal an exact address. Callsigns, registrations and hex codes are never kept or published.
+One request a minute for the aircraft around the configured place, from adsb.lol, a free community aggregator of volunteer
+ADS-B receivers. It has no SLA and may add limits or a key later, so the source is "fragile": a failed or stale fetch shows
+as unknown, never as an empty sky. The panel draws a `width_nm` by `height_nm` window of map centred on the same rounded
+coordinates the relay publishes (about 11 km), so it cannot reveal an exact address, and lists every aircraft in it with
+the callsign, registration and type the aircraft itself broadcasts. The hex code is used inside the relay to follow an
+aircraft from one fetch to the next and is never published.
 
 Turns active for an emergency squawk (7500, 7600, 7700, or the transponder's own emergency flag) or for an aircraft
 that stays low inside a small area for several minutes, which is how a helicopter or light aircraft orbiting a spot looks.
 Traffic at a nearby airport also flies low and in circles, so expect some of that near an airfield; `ignore_near`
-silences a spot.
+silences a spot. Emergencies and loitering are judged over everything the feed returns, which reaches a little past the
+window's corners, and are named in text even when the aircraft is just outside the picture.
 """
 from __future__ import annotations
 
-from math import atan2, cos, degrees, hypot, radians
+from math import atan2, ceil, cos, degrees, hypot, radians
 
+from .. import basemap
 from .base import Result, Source, SourceError
 
 URL = "https://api.adsb.lol/v2/lat/{lat}/lon/{lon}/dist/{dist}"
@@ -23,10 +26,17 @@ SQUAWK_WORDS = {"7500": "hijack", "7600": "radio failure", "7700": "emergency"}
 FLAG_EMERGENCIES = {"general": "emergency", "nordo": "radio failure", "unlawful": "hijack", "downed": "downed aircraft"}
 MAX_LISTED = 150  # aircraft in the published list, nearest first
 MIN_SPEED_KT = 30  # slower than this and it is on the ground or hovering outside what the loiter rule describes
+MAX_QUERY_NM = 100
 
 
 def num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def clean(value, limit: int) -> str | None:
+    """Letters, digits and hyphens only, so a callsign from the air can never carry markup."""
+    text = "".join(c for c in str(value or "") if c.isascii() and (c.isalnum() or c == "-"))[:limit]
+    return text or None
 
 
 def compass(x: float, y: float) -> str:
@@ -44,27 +54,41 @@ class AdsbAirspace(Source):
     default_interval = 60
     # The owner's place only: a visitor's ZIP does not make this feed fetch for their place.
     place = "admin"
-    # radius_nm: how far out to look. low_ft: altitude (feet above sea level, so add your ground elevation) below which an
-    # aircraft counts as low. loiter_min / orbit_nm: an aircraft low for this many minutes and never farther than this
-    # from its own average position is loitering. squawks: codes that turn the panel active. ignore_near: places
-    # (offset from the centre, nm, as [east, north]) within `ignore_nm` of which loitering is not reported.
-    # max_feed_age_s: the feed's own clock may be this far behind ours before the fetch counts as failed.
+    # width_nm, height_nm: the window of map, in nautical miles. low_ft: altitude (feet above sea level, so add your
+    # ground elevation) below which an aircraft counts as low. loiter_min / orbit_nm: an aircraft low for this many minutes
+    # and never farther than this from its own average position is loitering. squawks: codes that turn the panel active.
+    # ignore_near: places (offset from the centre, nm, as [east, north]) within `ignore_nm` of which loitering is not
+    # reported. max_feed_age_s: the feed's own clock may be this far behind ours before the fetch counts as failed.
     default_params = {
-        "radius_nm": 25, "low_ft": 3000, "loiter_min": 10, "orbit_nm": 3, "squawks": ["7500", "7600", "7700"],
+        "width_nm": 50, "height_nm": 30, "low_ft": 3000, "loiter_min": 10, "orbit_nm": 3, "squawks": ["7500", "7600", "7700"],
         "ignore_near": [], "ignore_nm": 3, "max_feed_age_s": 120,
     }
 
     def __init__(self, cfg, ctx):
         super().__init__(cfg, ctx)
-        self.stale_after = cfg.stale_after or max(self.interval * 4, 300)  # a minute-old scope is a scope; a quarter-hour-old one is not
+        self.stale_after = cfg.stale_after or max(self.interval * 4, 300)  # a minute-old picture is fine; a quarter-hour-old one is not
         self._tracks: dict[str, list[tuple[float, float, float]]] = {}  # per aircraft: (time, east_nm, north_nm), kept in memory only
         self._last_seen: dict[str, float] = {}
+        self._plan: dict | None = None
+
+    def window(self) -> tuple[float, float]:
+        clamp = lambda v: max(10.0, min(140.0, float(v)))
+        return clamp(self.params["width_nm"]), clamp(self.params["height_nm"])
+
+    def plan(self) -> dict:
+        """The map window: zoom, tiles and view rectangle. The relay serves exactly these tiles and no others."""
+        if self._plan is None:
+            w, h = self.window()
+            loc = self.ctx.location
+            self._plan = basemap.plan(loc.public_lat, loc.public_lon, w, h)
+        return self._plan
 
     async def fetch(self) -> Result:
         loc = self.ctx.location
-        radius = max(5.0, min(100.0, float(self.params["radius_nm"])))
+        width, height = self.window()
         lat0, lon0 = loc.public_lat, loc.public_lon
-        resp = await self.ctx.client.get(URL.format(lat=lat0, lon=lon0, dist=int(radius)), headers={"Accept": "application/json"})
+        query = min(MAX_QUERY_NM, ceil(hypot(width, height) / 2))
+        resp = await self.ctx.client.get(URL.format(lat=lat0, lon=lon0, dist=query), headers={"Accept": "application/json"})
         resp.raise_for_status()
         body = resp.json()
         rows = body["ac"] if isinstance(body, dict) else None
@@ -75,6 +99,7 @@ class AdsbAirspace(Source):
         if num(feed_ms) and abs(now - feed_ms / 1000) > float(self.params["max_feed_age_s"]):
             raise SourceError("the feed's clock is out of step with ours; its data may be stale")
 
+        plan = self.plan()
         aircraft = []
         for a in rows:
             if not isinstance(a, dict) or not (num(a.get("lat")) and num(a.get("lon"))):
@@ -84,15 +109,17 @@ class AdsbAirspace(Source):
             alt = a.get("alt_baro")
             if alt == "ground":
                 continue
-            alt_ft = int(alt) if num(alt) else None
             x = (a["lon"] - lon0) * cos(radians(lat0)) * 60
             y = (a["lat"] - lat0) * 60
-            if hypot(x, y) > radius:
+            if hypot(x, y) > query:
                 continue
+            u, v = basemap.project(plan, a["lat"], a["lon"])
             aircraft.append({
-                "hex": str(a.get("hex") or ""), "x": round(x, 1), "y": round(y, 1), "alt": alt_ft,
-                "trk": int(a["track"]) if num(a.get("track")) else None,
+                "hex": str(a.get("hex") or ""), "x": round(x, 1), "y": round(y, 1), "u": round(u, 4), "v": round(v, 4),
+                "alt": int(alt) if num(alt) else None,
+                "trk": int(a["track"]) % 360 if num(a.get("track")) else None,
                 "gs": int(a["gs"]) if num(a.get("gs")) else None,
+                "call": clean(a.get("flight"), 8), "reg": clean(a.get("r"), 10), "type": clean(a.get("t"), 4),
                 "squawk": str(a["squawk"]) if a.get("squawk") else None, "flag": str(a.get("emergency") or "none").lower(),
             })
 
@@ -101,22 +128,23 @@ class AdsbAirspace(Source):
         low_ft = int(self.params["low_ft"])
         marked = {e["hex"] for e in emergencies}
         looping = {e["hex"] for e in loitering}
+        in_view = [a for a in aircraft if 0 <= a["u"] <= 1 and 0 <= a["v"] <= 1]
         listed = []
-        for a in sorted(aircraft, key=lambda a: hypot(a["x"], a["y"]))[:MAX_LISTED]:
+        for rank, a in enumerate(sorted(in_view, key=lambda a: hypot(a["x"], a["y"]))[:MAX_LISTED]):
             low = a["alt"] is not None and a["alt"] < low_ft
             state = "emergency" if a["hex"] in marked else "loiter" if a["hex"] in looping else "low" if low else "normal"
-            listed.append({k: a[k] for k in ("x", "y", "alt", "trk", "gs")} | {"state": state})
+            listed.append({"i": rank, **{k: a[k] for k in ("u", "v", "x", "y", "alt", "trk", "gs", "call", "reg", "type")}, "state": state})
         for e in emergencies + loitering:
-            e.pop("hex")  # nothing that identifies one aircraft leaves the relay
+            e.pop("hex")
 
-        low_count = sum(1 for a in aircraft if a["alt"] is not None and a["alt"] < low_ft)
+        low_count = sum(1 for a in in_view if a["alt"] is not None and a["alt"] < low_ft)
         data = {
-            "radius_nm": radius, "low_ft": low_ft, "count": len(aircraft), "low": low_count,
-            "aircraft": listed, "emergencies": emergencies, "loitering": loitering,
-            "loiter_min": int(self.params["loiter_min"]),
+            "width_nm": width, "height_nm": height, "low_ft": low_ft, "count": len(in_view), "low": low_count,
+            "aircraft": listed, "emergencies": emergencies, "loitering": loitering, "loiter_min": int(self.params["loiter_min"]),
+            "map": {"z": plan["z"], "tiles": plan["tiles"], "view": plan["view"], "attribution": basemap.ATTRIBUTION},
         }
         parts = [self.describe(e) for e in emergencies[:2]] + [self.describe_loiter(e) for e in loitering[:2]]
-        summary = "; ".join(parts) if parts else f"{len(aircraft)} aircraft within {int(radius)} nm" + (f", {low_count} below {low_ft:,} ft" if low_count else "")
+        summary = "; ".join(parts) if parts else f"{len(in_view)} aircraft in view" + (f", {low_count} below {low_ft:,} ft" if low_count else "")
         return Result(data=data, summary=summary, status="active" if parts else "nominal", source_url=PAGE)
 
     def emergencies(self, aircraft: list[dict]) -> list[dict]:

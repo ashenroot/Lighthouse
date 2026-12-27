@@ -35,23 +35,27 @@ async def run(config, clock, rows, client=None, **params):
 async def test_a_quiet_sky_is_nominal_and_counts_aircraft(config, clock):
     _, env = await run(config, clock, [plane("a1", 5, 2), plane("a2", -9, 4, alt=2000), plane("a3", 12, -8, alt=34000)])
     assert env["status"] == "nominal"
-    assert env["summary"] == "3 aircraft within 25 nm, 1 below 3,000 ft"
+    assert env["summary"] == "3 aircraft in view, 1 below 3,000 ft"
     d = env["data"]
-    assert (d["count"], d["low"], d["radius_nm"]) == (3, 1, 25.0)
+    assert (d["count"], d["low"], d["width_nm"], d["height_nm"]) == (3, 1, 50.0, 30.0)
+    assert [a["i"] for a in d["aircraft"]] == [0, 1, 2]
+    assert all(0 <= a["u"] <= 1 and 0 <= a["v"] <= 1 for a in d["aircraft"])
     assert [a["state"] for a in d["aircraft"]] == ["normal", "low", "normal"]  # nearest first
 
 
 @pytest.mark.asyncio
-async def test_nothing_that_identifies_an_aircraft_or_the_exact_place_is_published(config, clock):
+async def test_the_broadcast_identity_is_listed_but_the_hex_and_the_exact_place_are_not(config, clock):
     asked = []
     data = feeds()
     data["api.adsb.lol"] = adsb_feed([plane("abc123", 3, 3, squawk="7700")], clock=clock, seen_requests=asked)
     r = Relay(config, client=make_client(data=data), now=clock)
     await r.refresh("adsb_airspace")
     text = json.dumps(r.envelope("adsb_airspace"))
-    for secret in ("abc123", "SWA123", "N12345", "B738", "39.1012", "-94.5783"):
+    for secret in ("abc123", "39.1012", "-94.5783"):
         assert secret not in text
-    assert asked and "/lat/39.1/lon/-94.6/dist/25" in asked[0]  # asked about the rounded centre, not the exact one
+    a = r.envelope("adsb_airspace")["data"]["aircraft"][0]
+    assert (a["call"], a["reg"], a["type"]) == ("SWA123", "N12345", "B738")
+    assert asked and "/lat/39.1/lon/-94.6/dist/30" in asked[0]  # asked about the rounded centre, not the exact one
 
 
 @pytest.mark.asyncio
@@ -77,7 +81,7 @@ async def test_squawks_are_configurable(config, clock):
 
 
 @pytest.mark.asyncio
-async def test_aircraft_on_the_ground_stale_positions_and_the_outside_of_the_circle_are_left_out(config, clock):
+async def test_aircraft_on_the_ground_stale_positions_and_the_outside_of_the_view_are_left_out(config, clock):
     rows = [plane("a1", 2, 2, alt="ground"), plane("a2", 3, 3, seen_pos=120), plane("a3", 40, 0), {"hex": "a4", "alt_baro": 5000}, plane("a5", 1, 1)]
     _, env = await run(config, clock, rows)
     assert env["data"]["count"] == 1
@@ -165,3 +169,25 @@ async def test_a_feed_with_the_wrong_shape_or_a_stale_clock_fails_visibly(config
 async def test_a_visitors_zip_view_does_not_fetch_it(config, clock):
     from fresnel.sources import REGISTRY
     assert REGISTRY["adsb_airspace"].place == "admin" and REGISTRY["adsb_airspace"].tier == "fragile"
+
+
+@pytest.mark.asyncio
+async def test_an_emergency_just_outside_the_picture_is_named_but_not_drawn(config, clock):
+    _, env = await run(config, clock, [plane("a1", 0, 0), plane("a2", 0, 20, squawk="7700")])
+    assert env["status"] == "active" and env["summary"].startswith("Squawk 7700 (emergency) 20 nm N")
+    assert env["data"]["count"] == 1 and len(env["data"]["aircraft"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_callsigns_from_the_air_cannot_carry_markup(config, clock):
+    _, env = await run(config, clock, [plane("a1", 1, 1, flight="<b>X</b>&Y", r="N1\"2")])
+    a = env["data"]["aircraft"][0]
+    assert a["call"] == "bXbY" and a["reg"] == "N12"
+
+
+@pytest.mark.asyncio
+async def test_the_map_window_is_published_with_its_attribution(config, clock):
+    _, env = await run(config, clock, [])
+    m = env["data"]["map"]
+    assert m["attribution"] == "© OpenStreetMap contributors"
+    assert m["tiles"] and all(len(t) == 2 for t in m["tiles"]) and len(m["view"]) == 4

@@ -11,6 +11,7 @@ from typing import Callable
 import httpx
 
 from . import __version__
+from .basemap import Basemap
 from .alerts import Foghorn
 from .config import Config, SourceCfg
 from .mailbox import MailboxPuller
@@ -80,6 +81,7 @@ class Relay:
         )
         self.store = Store(Path(config.server.data_dir))
         self.tokens = TokenStore(Path(config.server.data_dir) / "tokens.json")
+        self.basemap = Basemap(self.client, Path(config.server.data_dir) / "tiles")
         self._tasks: list[asyncio.Task] = []
 
         unknown = set(config.sources) - set(REGISTRY)

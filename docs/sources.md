@@ -270,15 +270,18 @@ Goes **active** when a prevailing forecast period reaches `active_min` within th
 
 ### `adsb_airspace` — Overhead aircraft (panel: Airspace)
 
-Aircraft within `radius_nm` of your place, from adsb.lol, a free community aggregator of volunteer ADS-B receivers (no key, one request a minute). The panel shows the count, how many are low, and a small scope with each aircraft pointing along its track. The feed has no service guarantee and its operator has said it may add limits or a key later, so the source is marked fragile: a failed or stale fetch shows as unknown, never as an empty sky. Check adsb.lol's terms before showing the board publicly; the feed is for non-commercial use.
+Aircraft in a `width_nm` by `height_nm` window around your place, from adsb.lol, a free community aggregator of volunteer ADS-B receivers (no key, one request a minute). The panel shows the count, how many are low, a map with each aircraft pointing along its track, and a list below it (callsign, registration, type, altitude, speed, heading, distance from the centre). Hovering or focusing a row highlights its aircraft on the map and the other way round; a click pins the highlight. The feed has no service guarantee and its operator has said it may add limits or a key later, so the source is marked fragile: a failed or stale fetch shows as unknown, never as an empty sky. Check adsb.lol's terms before showing the board publicly; the feed is for non-commercial use.
 
-The request is centred on your place rounded to 0.1 degree, the same rounding the relay publishes, and aircraft are reported as offsets in nautical miles from that point. Callsigns, registrations and hex codes are never kept or published. A visitor's ZIP view does not fetch this feed; it shows only for the owner's place.
+The request is centred on your place rounded to 0.1 degree, the same rounding the relay publishes, and the map is centred on that point, so it cannot reveal an exact address. Callsign, registration and type are what each aircraft broadcasts, and are published as received (with anything but letters, digits and hyphens removed). The hex code is used inside the relay to follow an aircraft between fetches and is never published.
+
+The basemap is OpenStreetMap. Fresnel fetches the handful of tiles the window needs, with your `http.user_agent` (set a contact address there; OpenStreetMap asks for it), keeps them on disk under `data/tiles` for 30 days, and serves them from `GET /v1/map/{z}/{x}/{y}.png`, which answers only for those tiles. Visitors' browsers never contact OpenStreetMap, and the board shows its attribution. If tiles cannot load, the aircraft still draw on a plain dark ground. Emergencies and circling aircraft are judged over the whole feed area, a little wider than the window, and are named in text even when just outside the picture. A visitor's ZIP view does not fetch this feed; it shows only for the owner's place.
 
 Goes **active** when an aircraft squawks 7500, 7600 or 7700 (or the transponder's own emergency flag is general, nordo, unlawful or downed; "lifeguard" medevac is not an emergency), or when an aircraft stays below `low_ft` and within `orbit_nm` of its own average position for `loiter_min` minutes, which is how a helicopter or light aircraft orbiting a spot looks. Loiter tracking lives in the relay's memory, so a restart waits one full window before it can report. Traffic at a nearby airfield also flies low and in circles; list the field in `ignore_near` to silence it. Fails visibly when the response is the wrong shape or the feed's own clock is more than `max_feed_age_s` away from ours.
 
 | Param | Default | Meaning |
 |---|---|---|
-| `radius_nm` | `25` | How far out to look, 5 to 100 nautical miles. |
+| `width_nm` | `50` | Width of the map window in nautical miles, 10 to 140. |
+| `height_nm` | `30` | Height of the map window, 10 to 140. |
 | `low_ft` | `3000` | Altitude in feet above sea level below which an aircraft counts as low. Add your ground elevation. |
 | `loiter_min` | `10` | Minutes an aircraft must stay low and in one small area. |
 | `orbit_nm` | `3` | Largest distance from its own average position that still counts as one area. |

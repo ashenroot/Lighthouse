@@ -101,7 +101,7 @@ Each panel belongs to a tab. A tab's badge counts its active panels, and the **A
 | Panel | Feeds | Turns active when |
 |---|---|---|
 | Airports & weather | FAA airport status, airport weather (METAR), airport forecast (TAF) | a delay or ground program at an airport you list, IFR or worse weather there, or an IFR or worse forecast for later |
-| Airspace | adsb.lol community ADS-B feed: aircraft within 25 nm, drawn on a small scope | an emergency squawk (7500, 7600, 7700) in range, or an aircraft low and circling a small area for 10+ minutes |
+| Airspace | adsb.lol community ADS-B feed: aircraft in a 50 x 30 nm window, drawn on a map and listed with callsign, type, altitude and speed | an emergency squawk (7500, 7600, 7700) in range, or an aircraft low and circling a small area for 10+ minutes |
 
 ### Infrastructure
 
