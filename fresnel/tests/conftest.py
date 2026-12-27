@@ -338,8 +338,21 @@ def stb_feed(ontime=None, dwell=None, last=date(2026, 10, 9), weeks=13, extra=()
     return handler
 
 
+def adsb_feed(rows=None, clock=None, now_offset_s=0, seen_requests=None):
+    """adsb.lol v2: {"now": ms, "ac": [...]}. rows may be a list or a function of the request. Without a clock the feed's own time is left out."""
+    def handler(request):
+        if seen_requests is not None:
+            seen_requests.append(str(request.url))
+        ac = rows(request) if callable(rows) else (rows if rows is not None else [])
+        body = {"total": len(ac), "ac": ac}
+        if clock is not None:
+            body["now"] = int((clock().timestamp() + now_offset_s) * 1000)
+        return body
+    return handler
+
+
 def feeds() -> dict:
-    return {**status_feeds(), 
+    return {**status_feeds(), "api.adsb.lol": adsb_feed(),
         "api.weather.gov": {
             "features": [
                 {"properties": {"id": "a1", "event": "Flood Watch", "severity": "Minor",

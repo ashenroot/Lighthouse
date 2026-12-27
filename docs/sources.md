@@ -199,7 +199,7 @@ Goes **active** when latest demand or the next 24 hours of forecast reach `peak_
 | `max_age_hours` | `12` | Age at which the latest reading counts as failed. |
 | `baseline_days` | `365` | History used for the peak. |
 
-### `faa_airports` — Airport status (panel: Transport)
+### `faa_airports` — Airport status (panel: Airports & weather)
 
 Ground stops, ground delay programs, delays and closures from the FAA's NAS status service. Default interval 5 minutes. Two views of one feed:
 
@@ -218,7 +218,7 @@ The feed may not carry a blanket nationwide stop issued as an advisory; it shows
 
 The FAA's content network rejects many hosting providers' address ranges. See [When a feed blocks your server](#when-a-feed-blocks-your-server).
 
-### `aviation_weather` — Airport weather (panel: Transport)
+### `aviation_weather` — Airport weather (panel: Airports & weather)
 
 The current METAR flight category at your airports, from the Aviation Weather Center: VFR (clear), MVFR (marginal), IFR (low visibility or cloud) or LIFR (very low), with visibility and the lowest cloud ceiling. Fog and low cloud cause delays before the FAA posts them, so this sits next to the FAA feed. Default interval 10 minutes. **Off until airports are set.**
 
@@ -254,7 +254,7 @@ Goes **active** when any day reaches `active_min` (default `moderate`). It is ch
 | `active_min` | `moderate` | `marginal`, `slight`, `moderate` or `high`. |
 | `days` | `3` | How many days ahead to show, 1 to 3. |
 
-### `aviation_forecast` — Airport forecast (panel: Transport)
+### `aviation_forecast` — Airport forecast (panel: Airports & weather)
 
 The TAF (terminal aerodrome forecast) at your airports, from the Aviation Weather Center. Where `aviation_weather` shows the conditions now, this shows what the airport's forecasters expect over the next `hours`, so a fog or low-cloud forecast shows up before it arrives. Default interval 30 minutes. **Off until airports are set**, and it uses the same list as `faa_airports` unless you give it its own.
 
@@ -267,6 +267,25 @@ Goes **active** when a prevailing forecast period reaches `active_min` within th
 | `airports` | the `faa_airports` list | FAA or ICAO codes. |
 | `active_min` | `IFR` | `MVFR`, `IFR` or `LIFR`: the forecast category at which the airport counts as active. |
 | `hours` | `12` | How far ahead to look. |
+
+### `adsb_airspace` — Overhead aircraft (panel: Airspace)
+
+Aircraft within `radius_nm` of your place, from adsb.lol, a free community aggregator of volunteer ADS-B receivers (no key, one request a minute). The panel shows the count, how many are low, and a small scope with each aircraft pointing along its track. The feed has no service guarantee and its operator has said it may add limits or a key later, so the source is marked fragile: a failed or stale fetch shows as unknown, never as an empty sky. Check adsb.lol's terms before showing the board publicly; the feed is for non-commercial use.
+
+The request is centred on your place rounded to 0.1 degree, the same rounding the relay publishes, and aircraft are reported as offsets in nautical miles from that point. Callsigns, registrations and hex codes are never kept or published. A visitor's ZIP view does not fetch this feed; it shows only for the owner's place.
+
+Goes **active** when an aircraft squawks 7500, 7600 or 7700 (or the transponder's own emergency flag is general, nordo, unlawful or downed; "lifeguard" medevac is not an emergency), or when an aircraft stays below `low_ft` and within `orbit_nm` of its own average position for `loiter_min` minutes, which is how a helicopter or light aircraft orbiting a spot looks. Loiter tracking lives in the relay's memory, so a restart waits one full window before it can report. Traffic at a nearby airfield also flies low and in circles; list the field in `ignore_near` to silence it. Fails visibly when the response is the wrong shape or the feed's own clock is more than `max_feed_age_s` away from ours.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `radius_nm` | `25` | How far out to look, 5 to 100 nautical miles. |
+| `low_ft` | `3000` | Altitude in feet above sea level below which an aircraft counts as low. Add your ground elevation. |
+| `loiter_min` | `10` | Minutes an aircraft must stay low and in one small area. |
+| `orbit_nm` | `3` | Largest distance from its own average position that still counts as one area. |
+| `squawks` | `[7500, 7600, 7700]` | Transponder codes that turn the panel active. |
+| `ignore_near` | `[]` | Spots, each `[east_nm, north_nm]` from the centre, where loitering is not reported (an airfield). |
+| `ignore_nm` | `3` | Distance around each `ignore_near` spot that is silenced. |
+| `max_feed_age_s` | `120` | Seconds the feed's clock may differ from ours before the fetch counts as failed. |
 
 ### `cdc_hospital_load` — Hospital load (panel: Health)
 

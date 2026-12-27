@@ -155,3 +155,14 @@ a.rail-row:hover{background:#1b252c}
 .rail-row .big,.rail-row .sub{display:block;font-family:"IBM Plex Mono",ui-monospace,monospace}
 .rail-row .big{font-size:14px;color:var(--strong)} .rail-row .sub{font-size:11px;color:var(--muted)}
 .rail-row .rc.t-active .big,.rail-row .rc.t-active .sub{color:var(--warn)}
+.scope-wrap{padding:10px 0 4px;text-align:center}
+.scope{display:block;width:100%;max-width:300px;margin:0 auto;background:var(--bg);border:1px solid var(--line);border-radius:50%}
+.scope .ring{fill:none;stroke:var(--line);stroke-width:.6}
+.scope .lbl{fill:var(--muted);font:5px "IBM Plex Mono",ui-monospace,monospace}
+.scope .home{fill:none;stroke:var(--muted);stroke-width:.8}
+.scope .ac polygon{fill:var(--muted)}
+.scope .ac.low polygon{fill:var(--accent)}
+.scope .ac.emergency polygon,.scope .ac.loiter polygon{fill:var(--warn)}
+.scope .halo{fill:none;stroke:var(--warn);stroke-width:1}
+.scope .ac.loiter .halo{stroke-dasharray:2 2}
+.scope-key{margin-top:6px}

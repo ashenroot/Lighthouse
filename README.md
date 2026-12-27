@@ -94,8 +94,14 @@ Each panel belongs to a tab. A tab's badge counts its active panels, and the **A
 | Local | NWS alerts, FEMA declarations, USGS earthquakes, SPC storm reports, SPC severe storm outlook | an alert of moderate or higher severity, a recent declaration for your county, a nearby quake of M4 or more, a significant storm report within 150 km, or an enhanced or higher severe-storm outlook for your point in the next three days |
 | Water | WPC flash flood outlook, NWS river flood stages, USGS stream gauges (those the river list does not already show), Drought Monitor | a nearby river gauge at minor flooding or worse (observed or forecast), half the county in severe drought, a moderate or higher flash flood outlook |
 | Air & fire | air quality (EPA AirNow monitors with a free key, otherwise modeled), NIFC wildfires | US AQI of 101 or more, an uncontained fire of 100+ acres within 100 km |
-| Transport | FAA airport status, airport weather (METAR), airport forecast (TAF) | a delay or ground program at an airport you list, IFR or worse weather there, or an IFR or worse forecast for later |
 | Tropical | National Hurricane Center | a storm in the basin you watch |
+
+### Aviation
+
+| Panel | Feeds | Turns active when |
+|---|---|---|
+| Airports & weather | FAA airport status, airport weather (METAR), airport forecast (TAF) | a delay or ground program at an airport you list, IFR or worse weather there, or an IFR or worse forecast for later |
+| Airspace | adsb.lol community ADS-B feed: aircraft within 25 nm, drawn on a small scope | an emergency squawk (7500, 7600, 7700) in range, or an aircraft low and circling a small area for 10+ minutes |
 
 ### Infrastructure
 

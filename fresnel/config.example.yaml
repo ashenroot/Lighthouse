@@ -82,6 +82,12 @@ sources:
     params:
       # airports: [MCI]               # defaults to the faa_airports list above
       active_min: IFR                 # MVFR | IFR | LIFR: category that turns the panel active
+  adsb_airspace:
+    params:
+      radius_nm: 25                   # aircraft within this distance (5 to 100)
+      low_ft: 3000                    # feet above sea level; add your ground elevation
+      # loiter_min: 10                # minutes low and circling one small area before it turns the panel active
+      # ignore_near: [[4, -6]]        # an airfield, as [east, north] nautical miles from the centre
   spc_outlook:
     params:
       active_min: enh                 # mrgl | slgt | enh | mdt | high: lowest severe-storm category that turns the panel active

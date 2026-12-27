@@ -1,6 +1,7 @@
 """Source registry. Add a source: write the class, import it here, list it below."""
 from __future__ import annotations
 
+from .adsb_airspace import AdsbAirspace
 from .air_quality import AirQuality
 from .aviation_forecast import AviationForecast
 from .aviation_weather import AviationWeather
@@ -41,7 +42,7 @@ from .weather_outlooks import SpcOutlook, WpcRainfallOutlook
 
 REGISTRY: dict[str, type[Source]] = {
     cls.id: cls for cls in (
-        NwsAlerts, OpenFema, UsgsQuakes, FaaAirports, AviationWeather, CdcWastewater,
+        NwsAlerts, OpenFema, UsgsQuakes, FaaAirports, AviationWeather, AdsbAirspace, CdcWastewater,
         FdaRecalls, CpscRecalls, CisaKev, SwpcKp, SwpcScales, NhcStorms,
         OdinOutages, Doe202c, NercAlerts, GridOperators, Chokepoints, AirQuality, NifcWildfires, FdicFailures, FederalRegister, SpcStormReports, RssHeadlines, IodaOutages, AviationForecast, SpcOutlook, EiaFuelPrices,
     AirNowAqi, EiaGridDemand, CdcHospitalLoad, FdaDrugShortages, CbpBorderWaits, StbRailService, ServiceStatus,

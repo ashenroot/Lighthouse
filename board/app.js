@@ -10,15 +10,16 @@
   const PREF_KEY = "lighthouse.prefs";
   const INTERVALS = [[0, "Off"], [1, "1m"], [5, "5m"], [15, "15m"], [30, "30m"], [60, "1h"]];
   const TITLES = {
-    brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Transport", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
+    brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Airspace", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
     space: "Space weather", tropical: "Tropical", cyber: "Cyber", health: "Health",
     recalls: "Recalls", geo: "Internet outages", cloud: "Cloud & services",
   };
-  const DEFAULT_ORDER = ["brief", "local", "water", "airfire", "transport", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "geo", "headlines"];
+  const DEFAULT_ORDER = ["brief", "local", "water", "airfire", "transport", "airspace", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "geo", "headlines"];
   // Tabs group the panels by theme. A panel that is in no group still appears, under "Other", so a new source is never hidden.
   // The Keeper's Log (brief) is pinned above the tabs. The "All" tab is the whole board in one page.
   const GROUPS = [
-    { id: "now", label: "Now", panels: ["local", "water", "airfire", "transport", "tropical"] },
+    { id: "now", label: "Now", panels: ["local", "water", "airfire", "tropical"] },
+    { id: "aviation", label: "Aviation", panels: ["transport", "airspace"] },
     { id: "infra", label: "Infrastructure", panels: ["grid", "supply", "finance", "federal", "cyber", "cloud", "space"] },
     { id: "health", label: "Health", panels: ["health", "recalls"] },
     { id: "world", label: "World", panels: ["geo", "headlines"] },
@@ -212,6 +213,33 @@
       if (d.closed.length) rows.push(fold("cbp_closed", "Ports closed", `${d.closed.length}`, d.closed.map((name) => row(clip(name, 42), "Closed", { url: e.source_url, tone: "active" })), { tone: "active" }));
       const quiet = [d.pending ? `${d.pending} update pending` : "", d.lanes_closed ? `${d.lanes_closed} lanes closed` : ""].filter(Boolean).join(" · ");
       if (quiet) rows.push(row("Not reporting a wait", quiet, { url: e.source_url }));
+      return rows;
+    },
+    adsb_airspace(e, d) {
+      const SVG = "http://www.w3.org/2000/svg";
+      const sv = (tag, attrs, text) => { const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v)); if (text != null) n.textContent = text; return n; };
+      const C = 100, R = 88, px = (nm) => (nm * R) / d.radius_nm;
+      const svg = sv("svg", { class: "scope", viewBox: "0 0 200 200", role: "img", "aria-label": `Radar scope: ${d.count} aircraft within ${d.radius_nm} nautical miles` });
+      svg.append(sv("title", {}, `${d.count} aircraft within ${d.radius_nm} nm`));
+      [1 / 3, 2 / 3, 1].forEach((f) => svg.append(sv("circle", { class: "ring", cx: C, cy: C, r: R * f })));
+      svg.append(sv("line", { class: "ring", x1: C - R, y1: C, x2: C + R, y2: C }), sv("line", { class: "ring", x1: C, y1: C - R, x2: C, y2: C + R }));
+      svg.append(sv("text", { class: "lbl", x: C, y: 9, "text-anchor": "middle" }, "N"));
+      svg.append(sv("text", { class: "lbl", x: C + R - 2, y: C - 2, "text-anchor": "end" }, `${Math.round(d.radius_nm)} nm`));
+      svg.append(sv("path", { class: "home", d: `M${C - 4} ${C}H${C + 4}M${C} ${C - 4}V${C + 4}` }));
+      // Aircraft are triangles pointing along their track; a ring marks the ones that turn the panel active.
+      d.aircraft.forEach((a) => {
+        const g = sv("g", { class: "ac " + a.state, transform: `translate(${C + px(a.x)} ${C - px(a.y)})` });
+        if (a.state === "emergency" || a.state === "loiter") g.append(sv("circle", { class: "halo", r: 7 }));
+        g.append(sv("polygon", { points: "0,-4.5 3.2,3.5 -3.2,3.5", transform: `rotate(${a.trk == null ? 0 : a.trk})` }));
+        svg.append(g);
+      });
+      const active = { url: e.source_url, tone: "active" };
+      const rows = [row("Aircraft in range", `${d.count} within ${d.radius_nm} nm`, { url: e.source_url }),
+        row("Low", `${d.low} below ${d.low_ft.toLocaleString()} ft`, { url: e.source_url })];
+      const where = (x) => { const m = Math.hypot(x.x, x.y); return m < 1 ? "overhead" : `${m.toFixed(0)} nm ${["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(((Math.atan2(x.x, x.y) * 180 / Math.PI + 360) % 360) / 45) % 8]}`; };
+      d.emergencies.forEach((x) => rows.push(row(x.squawk ? `Squawk ${x.squawk}` : "Emergency flag", `${x.what} · ${where(x)}${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`, active)));
+      d.loitering.forEach((x) => rows.push(row("Low and circling", `${where(x)} · ${x.minutes}+ min${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`, active)));
+      rows.push(h("div", { class: "scope-wrap" }, svg, h("div", { class: "sub scope-key" }, "Aircraft point along their track · highlighted = low · ringed = emergency or circling · centre is approximate")));
       return rows;
     },
     stb_rail_service(e, d) {

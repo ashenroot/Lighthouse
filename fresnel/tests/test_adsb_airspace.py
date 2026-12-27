@@ -1,0 +1,167 @@
+"""Overhead aircraft (adsb.lol): quiet skies, emergencies, loitering, and what is never published."""
+import json
+from datetime import timedelta
+
+import httpx
+import pytest
+
+from conftest import adsb_feed, feeds, make_client
+from fresnel.config import SourceCfg
+from fresnel.relay import Relay
+
+LAT, LON = 39.1012, -94.5783  # the configured place; the relay publishes it rounded to 39.1, -94.6
+
+
+def plane(hex="a1b2c3", dx=0.0, dy=0.0, alt=8000, gs=250, trk=90, squawk="1200", emergency="none", **extra):
+    """An aircraft dx nm east and dy nm north of the rounded centre (39.1, -94.6)."""
+    from math import cos, radians
+    lat = 39.1 + dy / 60
+    lon = -94.6 + dx / (60 * cos(radians(39.1)))
+    return {"hex": hex, "flight": "SWA123  ", "r": "N12345", "t": "B738", "alt_baro": alt, "gs": gs, "track": trk, "squawk": squawk,
+            "emergency": emergency, "lat": lat, "lon": lon, "seen_pos": 0.4, **extra}
+
+
+async def run(config, clock, rows, client=None, **params):
+    if params:
+        config.sources["adsb_airspace"] = SourceCfg(params=params)
+    data = feeds()
+    data["api.adsb.lol"] = adsb_feed(rows, clock=clock)
+    r = Relay(config, client=client or make_client(data=data), now=clock)
+    await r.refresh("adsb_airspace")
+    return r, r.envelope("adsb_airspace")
+
+
+@pytest.mark.asyncio
+async def test_a_quiet_sky_is_nominal_and_counts_aircraft(config, clock):
+    _, env = await run(config, clock, [plane("a1", 5, 2), plane("a2", -9, 4, alt=2000), plane("a3", 12, -8, alt=34000)])
+    assert env["status"] == "nominal"
+    assert env["summary"] == "3 aircraft within 25 nm, 1 below 3,000 ft"
+    d = env["data"]
+    assert (d["count"], d["low"], d["radius_nm"]) == (3, 1, 25.0)
+    assert [a["state"] for a in d["aircraft"]] == ["normal", "low", "normal"]  # nearest first
+
+
+@pytest.mark.asyncio
+async def test_nothing_that_identifies_an_aircraft_or_the_exact_place_is_published(config, clock):
+    asked = []
+    data = feeds()
+    data["api.adsb.lol"] = adsb_feed([plane("abc123", 3, 3, squawk="7700")], clock=clock, seen_requests=asked)
+    r = Relay(config, client=make_client(data=data), now=clock)
+    await r.refresh("adsb_airspace")
+    text = json.dumps(r.envelope("adsb_airspace"))
+    for secret in ("abc123", "SWA123", "N12345", "B738", "39.1012", "-94.5783"):
+        assert secret not in text
+    assert asked and "/lat/39.1/lon/-94.6/dist/25" in asked[0]  # asked about the rounded centre, not the exact one
+
+
+@pytest.mark.asyncio
+async def test_an_emergency_squawk_turns_it_active_and_says_where(config, clock):
+    _, env = await run(config, clock, [plane("a1", 0, 0), plane("a2", 7, 7, alt=8000, squawk="7700")])
+    assert env["status"] == "active"
+    assert env["summary"] == "Squawk 7700 (emergency) 10 nm NE at 8,000 ft"
+    assert [a["state"] for a in env["data"]["aircraft"]] == ["normal", "emergency"]
+
+
+@pytest.mark.asyncio
+async def test_the_transponders_own_emergency_flag_counts_but_lifeguard_does_not(config, clock):
+    _, env = await run(config, clock, [plane("a1", 0, 6, emergency="lifeguard"), plane("a2", -6, 0, emergency="nordo")])
+    assert env["status"] == "active" and env["summary"].startswith("(radio failure) 6 nm W")
+    _, env = await run(config, clock, [plane("a1", 0, 6, emergency="lifeguard")])
+    assert env["status"] == "nominal"
+
+
+@pytest.mark.asyncio
+async def test_squawks_are_configurable(config, clock):
+    _, env = await run(config, clock, [plane("a1", 3, 3, squawk="7600")], squawks=["7700"])
+    assert env["status"] == "nominal"
+
+
+@pytest.mark.asyncio
+async def test_aircraft_on_the_ground_stale_positions_and_the_outside_of_the_circle_are_left_out(config, clock):
+    rows = [plane("a1", 2, 2, alt="ground"), plane("a2", 3, 3, seen_pos=120), plane("a3", 40, 0), {"hex": "a4", "alt_baro": 5000}, plane("a5", 1, 1)]
+    _, env = await run(config, clock, rows)
+    assert env["data"]["count"] == 1
+
+
+def circling(t, hex="c0ffee", alt=1800, r=1.0):
+    """A position on a 1 nm circle, a quarter turn per minute."""
+    from math import cos, pi, sin
+    return plane(hex, r * cos(t * pi / 2), r * sin(t * pi / 2), alt=alt, gs=60)
+
+
+async def orbit(config, clock, minutes, rows_at, **params):
+    config.sources["adsb_airspace"] = SourceCfg(params=params) if params else SourceCfg()
+    current = {"t": 0}
+    data = feeds()
+    data["api.adsb.lol"] = adsb_feed(lambda req: rows_at(current["t"]), clock=clock)
+    r = Relay(config, client=make_client(data=data), now=clock)
+    for t in range(minutes + 1):
+        current["t"] = t
+        await r.refresh("adsb_airspace")
+        clock.t += timedelta(seconds=60)
+    return r.envelope("adsb_airspace")
+
+
+@pytest.mark.asyncio
+async def test_an_aircraft_low_and_circling_for_the_whole_window_turns_it_active(config, clock):
+    env = await orbit(config, clock, 10, lambda t: [circling(t), plane("a2", 10, 10)])
+    assert env["status"] == "active"
+    assert env["summary"] == "Aircraft low and circling overhead for 10+ min"
+    assert [a["state"] for a in env["data"]["aircraft"]][0] == "loiter"
+    assert "c0ffee" not in json.dumps(env)
+
+
+@pytest.mark.asyncio
+async def test_it_stays_nominal_before_the_window_has_passed(config, clock):
+    env = await orbit(config, clock, 9, lambda t: [circling(t)])
+    assert env["status"] == "nominal"
+
+
+@pytest.mark.asyncio
+async def test_a_high_aircraft_or_one_flying_straight_through_is_not_loitering(config, clock):
+    high = await orbit(config, clock, 11, lambda t: [circling(t, alt=9000)])
+    assert high["status"] == "nominal"
+    straight = await orbit(config, clock, 11, lambda t: [plane("c0ffee", -10 + 2 * t, 0, alt=1800, gs=120)])
+    assert straight["status"] == "nominal"
+
+
+@pytest.mark.asyncio
+async def test_a_gap_in_the_track_starts_the_clock_over(config, clock):
+    env = await orbit(config, clock, 14, lambda t: [circling(t)] if t not in (5, 6, 7, 8) else [])
+    assert env["status"] == "nominal"
+
+
+@pytest.mark.asyncio
+async def test_ignore_near_silences_a_known_airfield(config, clock):
+    env = await orbit(config, clock, 12, lambda t: [circling(t)], ignore_near=[[0, 0]])
+    assert env["status"] == "nominal"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_fetch_is_unknown_and_never_an_empty_sky(config, clock):
+    config.sources["adsb_airspace"] = SourceCfg()
+    r = Relay(config, client=make_client(fail=True), now=clock)
+    await r.refresh("adsb_airspace")
+    env = r.envelope("adsb_airspace")
+    assert env["status"] == "unknown" and env["fetch"]["ok"] is False
+    assert "39.1" not in json.dumps(env)
+
+
+@pytest.mark.asyncio
+async def test_a_feed_with_the_wrong_shape_or_a_stale_clock_fails_visibly(config, clock):
+    data = feeds()
+    data["api.adsb.lol"] = {"error": "rate limited"}
+    r = Relay(config, client=make_client(data=data), now=clock)
+    await r.refresh("adsb_airspace")
+    assert r.envelope("adsb_airspace")["status"] == "unknown"
+    data["api.adsb.lol"] = adsb_feed([plane()], clock=clock, now_offset_s=-600)
+    r = Relay(config, client=make_client(data=data), now=clock)
+    await r.refresh("adsb_airspace")
+    env = r.envelope("adsb_airspace")
+    assert env["status"] == "unknown" and "out of step" in env["fetch"]["error"]
+
+
+@pytest.mark.asyncio
+async def test_a_visitors_zip_view_does_not_fetch_it(config, clock):
+    from fresnel.sources import REGISTRY
+    assert REGISTRY["adsb_airspace"].place == "admin" and REGISTRY["adsb_airspace"].tier == "fragile"
