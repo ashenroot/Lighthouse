@@ -235,10 +235,13 @@
       }
       const where = (x) => { const m = Math.hypot(x.x, x.y); return m < 1 ? "overhead" : `${m.toFixed(0)} nm ${["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(((Math.atan2(x.x, x.y) * 180 / Math.PI + 360) % 360) / 45) % 8]}`; };
       const name = (a) => a.call || a.reg || "unidentified";
-      const marks = new Map(), rows = new Map();
+      const marks = new Map(), rows = new Map(), tags = new Map();
+      const top = sv("g", { class: "labels", "aria-hidden": "true" });
       const light = (i, on) => {
         const m = marks.get(i), r = rows.get(i);
-        if (m) { m.classList.toggle("hl", on); if (on) svg.append(m); }
+        if (m) { m.classList.toggle("hl", on); }
+        const t = tags.get(i);
+        if (t) t.classList.toggle("hl", on);
         if (r) r.classList.toggle("hl", on);
       };
       let pinned = null;
@@ -246,18 +249,23 @@
       // Aircraft are triangles pointing along their track; a ring marks the ones that turn the panel active.
       d.aircraft.forEach((a) => {
         const g = sv("g", { class: "ac " + a.state, transform: `translate(${(a.u * W).toFixed(1)} ${(a.v * H).toFixed(1)})` });
-        if (a.state === "emergency" || a.state === "loiter") g.append(sv("circle", { class: "halo", r: 26 }));
-        g.append(sv("circle", { class: "hit", r: 20 }));
-        g.append(sv("polygon", { points: "0,-15 11,12 -11,12", transform: `rotate(${a.trk == null ? 0 : a.trk})` }));
-        const tag = sv("g", { class: "tag", "aria-hidden": "true", transform: `translate(0 ${a.v * H > 60 ? -26 : 40})` });
-        tag.append(sv("text", { class: "tagbg", "text-anchor": a.u > 0.8 ? "end" : a.u < 0.2 ? "start" : "middle" }, name(a)), sv("text", { class: "tagfg", "text-anchor": a.u > 0.8 ? "end" : a.u < 0.2 ? "start" : "middle" }, name(a)));
-        g.append(tag);
+        if (a.state === "emergency" || a.state === "loiter") g.append(sv("circle", { class: "halo", r: 17 }));
+        g.append(sv("circle", { class: "hit", r: 15 }));
+        g.append(sv("polygon", { points: "0,-10 7,8 -7,8", transform: `rotate(${a.trk == null ? 0 : a.trk})` }));
+        // Labels live in a layer above every marker so a label is never covered by another aircraft.
+        const anchor = a.u > 0.85 ? "end" : a.u < 0.15 ? "start" : "middle";
+        const tag = sv("g", { class: "tag", transform: `translate(${(a.u * W).toFixed(1)} ${(a.v * H + (a.v * H > 50 ? -22 : 34)).toFixed(1)})` });
+        tag.append(sv("text", { class: "tagbg", "text-anchor": anchor }, name(a)), sv("text", { class: "tagfg", "text-anchor": anchor }, name(a)));
+        top.append(tag);
+        tags.set(a.i, tag);
         g.addEventListener("pointerenter", () => light(a.i, true));
         g.addEventListener("pointerleave", () => { if (pinned !== a.i) light(a.i, false); });
         g.addEventListener("click", () => pin(a.i));
         marks.set(a.i, g);
         svg.append(g);
       });
+      svg.append(top);
+      svg.addEventListener("click", (ev) => { if (!ev.target.closest(".ac") && pinned != null) pin(pinned); });
       const alt = (a) => (a.alt == null ? "—" : a.alt >= 18000 ? `FL${Math.round(a.alt / 100)}` : `${a.alt.toLocaleString()} ft`);
       const list = h("div", { class: "aclist", role: "list" },
         h("div", { class: "ac-row ac-head", role: "presentation" }, ["Aircraft", "Type", "Alt", "Speed", "Heading", "From centre"].map((t) => h("span", {}, t))),
