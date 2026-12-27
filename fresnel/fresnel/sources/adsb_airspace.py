@@ -127,14 +127,15 @@ class AdsbAirspace(Source):
         emergencies = self.emergencies(aircraft)
         loitering = self.loitering(aircraft, now)
         low_ft = int(self.params["low_ft"])
-        marked = {e["hex"] for e in emergencies}
+        marked = {e["hex"]: e["key"] for e in emergencies}
         looping = {e["hex"] for e in loitering}
         in_view = [a for a in aircraft if 0 <= a["u"] <= 1 and 0 <= a["v"] <= 1]
         listed = []
         for rank, a in enumerate(sorted(in_view, key=lambda a: hypot(a["x"], a["y"]))[:MAX_LISTED]):
             low = a["alt"] is not None and a["alt"] < low_ft
             state = "emergency" if a["hex"] in marked else "loiter" if a["hex"] in looping else "low" if low else "normal"
-            listed.append({"i": rank, **{k: a[k] for k in ("u", "v", "x", "y", "alt", "trk", "gs", "call", "reg", "type")}, "state": state})
+            tags = [t for t in (marked.get(a["hex"]), "loiter" if a["hex"] in looping else None, "low" if low else None) if t]
+            listed.append({"i": rank, **{k: a[k] for k in ("u", "v", "x", "y", "alt", "trk", "gs", "call", "reg", "type")}, "state": state, "tags": tags})
         for e in emergencies + loitering:
             e.pop("hex")
 
@@ -152,9 +153,11 @@ class AdsbAirspace(Source):
         watch = {str(s) for s in self.params["squawks"]}
         out = []
         for a in aircraft:
-            word = SQUAWK_WORDS.get(a["squawk"]) if a["squawk"] in watch else FLAG_EMERGENCIES.get(a["flag"])
+            by_squawk = a["squawk"] in watch and a["squawk"] in SQUAWK_WORDS
+            word = SQUAWK_WORDS[a["squawk"]] if by_squawk else FLAG_EMERGENCIES.get(a["flag"])
             if word:
-                out.append({"hex": a["hex"], "what": word, "squawk": a["squawk"], "x": a["x"], "y": a["y"], "alt": a["alt"]})
+                # key: which status line this belongs to, the squawk code or "flag" for the transponder's own emergency flag
+                out.append({"hex": a["hex"], "what": word, "key": a["squawk"] if by_squawk else "flag", "squawk": a["squawk"], "x": a["x"], "y": a["y"], "alt": a["alt"]})
         return out
 
     def loitering(self, aircraft: list[dict], now: float) -> list[dict]:

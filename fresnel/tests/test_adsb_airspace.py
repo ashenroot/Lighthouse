@@ -191,3 +191,12 @@ async def test_the_map_window_is_published_with_its_attribution(config, clock):
     m = env["data"]["map"]
     assert m["attribution"] == "© OpenStreetMap contributors"
     assert m["tiles"] and all(len(t) == 2 for t in m["tiles"]) and len(m["view"]) == 4
+
+
+@pytest.mark.asyncio
+async def test_each_aircraft_says_which_status_lines_it_counts_toward(config, clock):
+    rows = [plane("a1", 1, 1, alt=2000, squawk="7700"), plane("a2", 2, 2, emergency="nordo"), plane("a3", 3, 3, alt=2500), plane("a4", 4, 4)]
+    _, env = await run(config, clock, rows)
+    by_call = {a["i"]: a["tags"] for a in env["data"]["aircraft"]}
+    assert by_call == {0: ["7700", "low"], 1: ["flag"], 2: ["low"], 3: []}
+    assert sorted(e["key"] for e in env["data"]["emergencies"]) == ["7700", "flag"]

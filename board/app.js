@@ -235,13 +235,17 @@
       }
       const where = (x) => { const m = Math.hypot(x.x, x.y); return m < 1 ? "overhead" : `${m.toFixed(0)} nm ${["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(((Math.atan2(x.x, x.y) * 180 / Math.PI + 360) % 360) / 45) % 8]}`; };
       const name = (a) => a.call || a.reg || "unidentified";
-      const marks = new Map(), rows = new Map(), tags = new Map();
+      const marks = new Map(), rows = new Map(), tags = new Map(), status = new Map();
+      const byIndex = new Map(d.aircraft.map((a) => [a.i, a]));
       const top = sv("g", { class: "labels", "aria-hidden": "true" });
       const light = (i, on) => {
         const m = marks.get(i), r = rows.get(i);
         if (m) { m.classList.toggle("hl", on); }
         const t = tags.get(i);
         if (t) t.classList.toggle("hl", on);
+        // An aircraft lights the status lines it counts toward, and a status line lights its aircraft.
+        const a = byIndex.get(i);
+        if (a) a.tags.forEach((k) => { const s = status.get(k); if (s) s.classList.toggle("hl", on); });
         if (r) r.classList.toggle("hl", on);
       };
       let pinned = null;
@@ -285,18 +289,28 @@
       if (!d.aircraft.length) list.append(h("div", { class: "sub ac-none" }, "No aircraft in view."));
       // Every condition the relay checks is listed, quiet or not, so a viewer can see what is being watched.
       const U = e.source_url, hit = (x) => x ? { url: U, tone: "active" } : { url: U, tone: "ok" };
-      const flagged = (code) => d.emergencies.filter((x) => x.squawk === code);
       const lines = (items) => items.map((t) => h("div", {}, t));
       const detail = (x) => `${where(x)}${x.alt != null ? ` · ${x.alt.toLocaleString()} ft` : ""}`;
+      // A status line and the aircraft counted in it light each other up.
+      const line = (key, label, value, o) => {
+        const r = row(label, value, o), members = d.aircraft.filter((a) => a.tags.includes(key));
+        status.set(key, r);
+        const on = (v) => { members.forEach((a) => light(a.i, v)); r.classList.toggle("hl", v); };
+        if (members.length) {
+          r.addEventListener("pointerenter", () => on(true));
+          r.addEventListener("pointerleave", () => { on(false); if (pinned != null) light(pinned, true); });
+        }
+        return r;
+      };
       const side = [row("Aircraft in view", `${d.count}`, { url: U }),
-        row(`Low, below ${d.low_ft.toLocaleString()} ft`, d.low ? `${d.low}` : "None", { url: U, tone: d.low ? null : "ok" })];
+        line("low", `Low, below ${d.low_ft.toLocaleString()} ft`, d.low ? `${d.low}` : "None", { url: U, tone: d.low ? null : "ok" })];
       [["7500", "hijack"], ["7600", "radio failure"], ["7700", "emergency"]].forEach(([code, word]) => {
-        const f = flagged(code);
-        side.push(row(`Squawk ${code} (${word})`, f.length ? lines(f.map(detail)) : "None", hit(f.length)));
+        const f = d.emergencies.filter((x) => x.key === code);
+        side.push(line(code, `Squawk ${code} (${word})`, f.length ? lines(f.map(detail)) : "None", hit(f.length)));
       });
-      const other = d.emergencies.filter((x) => !["7500", "7600", "7700"].includes(x.squawk));
-      side.push(row("Transponder emergency flag", other.length ? lines(other.map((x) => `${x.what} · ${detail(x)}`)) : "None", hit(other.length)));
-      side.push(row(`Low and circling, ${d.loiter_min}+ min`, d.loitering.length ? lines(d.loitering.map((x) => `${detail(x)} · ${x.minutes}+ min`)) : "None", hit(d.loitering.length)));
+      const other = d.emergencies.filter((x) => x.key === "flag");
+      side.push(line("flag", "Transponder emergency flag", other.length ? lines(other.map((x) => `${x.what} · ${detail(x)}`)) : "None", hit(other.length)));
+      side.push(line("loiter", `Low and circling, ${d.loiter_min}+ min`, d.loitering.length ? lines(d.loitering.map((x) => `${detail(x)} · ${x.minutes}+ min`)) : "None", hit(d.loitering.length)));
       const attribution = d.map ? h("a", { class: "map-credit", href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, d.map.attribution) : null;
       return h("div", { class: "air" },
         h("div", { class: "air-main" }, h("div", { class: "map-wrap" }, svg, attribution),
