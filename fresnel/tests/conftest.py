@@ -514,6 +514,11 @@ def make_client(fail: bool = False, data: dict | None = None) -> httpx.AsyncClie
     return client
 
 
+@pytest.fixture(autouse=True)
+def no_adsb_gap(monkeypatch):
+    monkeypatch.setattr("fresnel.sources.adsb_airspace.GAP_S", 0.0)
+
+
 @pytest.fixture
 def clock():
     return Clock()

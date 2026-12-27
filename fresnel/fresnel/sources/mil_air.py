@@ -26,7 +26,7 @@ from statistics import median
 
 from .. import basemap
 from ..icao import country
-from .adsb_airspace import clean, feed_rows, feed_seconds, label
+from .adsb_airspace import clean, feed_rows, feed_seconds, label, throttled_get
 from .base import RateLimited, Result, Source, SourceError
 
 URL = "https://opendata.adsb.fi/api/v2/mil"
@@ -165,12 +165,12 @@ class MilAir(Source):
 
     async def fetch(self) -> Result:
         regions = self.regions()
-        resp = await self.ctx.client.get(URL, timeout=20)
+        resp = await throttled_get(self.ctx.client, URL, timeout=20)
         if resp.status_code == 429:
             try:
-                wait = float(resp.headers.get("retry-after") or 120)
+                wait = float(resp.headers.get("retry-after") or 60)
             except ValueError:
-                wait = 120.0
+                wait = 60.0
             raise RateLimited(f"adsb.fi's request limit is reached; asking again in {max(1, round(wait / 60))} min", wait)
         resp.raise_for_status()
         body = resp.json()

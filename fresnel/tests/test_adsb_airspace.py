@@ -232,3 +232,16 @@ async def test_adsb_fis_area_shape_is_read_and_its_clock_is_in_seconds(config, c
     r = Relay(config, client=make_client(data=data), now=clock)
     await r.refresh("adsb_airspace")
     assert "out of step" in r.states["adsb_airspace"].error
+
+
+@pytest.mark.asyncio
+async def test_adsb_fi_requests_from_any_source_are_spaced_apart(monkeypatch):
+    import asyncio
+    import time
+    from fresnel.sources import adsb_airspace as mod
+    monkeypatch.setattr(mod, "GAP_S", 0.2)
+    monkeypatch.setattr(mod, "_next_slot", 0.0)
+    stamps = []
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: stamps.append(time.monotonic()) or httpx.Response(200, json={})))
+    await asyncio.gather(*(mod.throttled_get(client, "https://opendata.adsb.fi/api/v2/mil") for _ in range(3)))
+    assert all(b - a >= 0.18 for a, b in zip(stamps, stamps[1:]))

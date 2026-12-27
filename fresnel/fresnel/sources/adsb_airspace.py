@@ -15,6 +15,8 @@ window's corners, and are named in text even when the aircraft is just outside t
 """
 from __future__ import annotations
 
+import asyncio
+import time
 from math import atan2, ceil, cos, degrees, hypot, radians
 
 from .. import basemap
@@ -27,6 +29,21 @@ FLAG_EMERGENCIES = {"general": "emergency", "nordo": "radio failure", "unlawful"
 MAX_LISTED = 150  # aircraft in the published list, nearest first
 MIN_SPEED_KT = 30  # slower than this and it is on the ground or hovering outside what the loiter rule describes
 MAX_QUERY_NM = 100
+
+
+GAP_S = 1.2  # adsb.fi allows one request a second; every source that asks it waits its turn
+_next_slot = 0.0
+
+
+async def throttled_get(client, url: str, **kw):
+    """GET that never starts within GAP_S of the previous adsb.fi request from this process, whichever source made it."""
+    global _next_slot
+    now = time.monotonic()
+    slot = max(now, _next_slot)
+    _next_slot = slot + GAP_S  # reserved before waiting, so concurrent callers queue up behind each other
+    if slot > now:
+        await asyncio.sleep(slot - now)
+    return await client.get(url, **kw)
 
 
 def num(v) -> bool:
@@ -110,7 +127,7 @@ class AdsbAirspace(Source):
         width, height = self.window()
         lat0, lon0 = loc.public_lat, loc.public_lon
         query = min(MAX_QUERY_NM, ceil(hypot(width, height) / 2))
-        resp = await self.ctx.client.get(URL.format(lat=lat0, lon=lon0, dist=query), headers={"Accept": "application/json"})
+        resp = await throttled_get(self.ctx.client, URL.format(lat=lat0, lon=lon0, dist=query), headers={"Accept": "application/json"})
         if resp.status_code == 429:
             try:
                 wait = float(resp.headers.get("retry-after") or resp.headers.get("x-ratelimit-reset") or 60)
