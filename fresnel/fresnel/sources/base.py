@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from datetime import datetime
 from typing import Any, Callable
 
@@ -38,6 +39,7 @@ class Context:
     keys: Callable[[str], str | None] = lambda name: None  # name -> the key, read fresh each time
     peer: Callable[[str], dict | None] = lambda sid: None  # source id -> its data, only while that source's last fetch worked
     grant_tiles: Callable[[int, list], None] = lambda z, tiles: None  # a source that draws a map says which basemap tiles it is showing
+    data_dir: Path | None = None  # where a source that keeps history (a trend) may write its own files; None keeps nothing on disk
 
 
 @dataclass

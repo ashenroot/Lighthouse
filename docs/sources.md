@@ -290,6 +290,32 @@ Goes **active** when an aircraft squawks 7500, 7600 or 7700 (or the transponder'
 | `ignore_nm` | `3` | Distance around each `ignore_near` spot that is silenced. |
 | `max_feed_age_s` | `120` | Seconds the feed's clock may differ from ours before the fetch counts as failed. |
 
+### `mil_air` — Military aircraft (panel: Military aircraft)
+
+Military aircraft in the air worldwide and inside regions you name, with a trend, from adsb.fi's open data API (no key, one request every five minutes; adsb.fi allows one a second). The feed lists the aircraft that community receivers flag as military. The panel shows the count for each series, the mix by role (tankers, transports, patrol and surveillance, fighters and bombers, helicopters, other, sorted by the type code each aircraft broadcasts, with unknown types counted as other), and a week of hourly averages with the usual level marked.
+
+The relay keeps hourly averages in `data/mil_air.json` for `retention_days` (counts only; no aircraft, callsign or position is stored). For each series and each hour of the day, the usual level is the median of the same hour on the previous 14 days, and it needs 5 of them before it judges anything. Until then the panel says it is learning and never turns active. It goes **active** when the count is at least `surge_ratio` times the usual level and at least `surge_min` aircraft above it. Tankers are checked on their own with `surge_min_tanker`, because a tanker deployment is one of the earliest signs of a campaign. Weekends run quieter than weekdays, so a Monday morning is compared with a mixed baseline; that makes the check lean towards missing a small rise, not inventing one.
+
+Read it as tempo seen by volunteer receivers. Many military flights fly with transponders off or are filtered from public feeds, so a quiet region proves nothing, coverage over open water is thin, and a rise is as often an exercise as a crisis. No region is set by default. Add regions in `config.yaml`:
+
+```yaml
+sources:
+  mil_air:
+    params:
+      regions:
+        - {name: "Cuba & Florida Straits", lat: 22.5, lon: -80.0, radius_nm: 300}
+        - {name: "Gulf of Mexico", lat: 26.0, lon: -90.0, radius_nm: 300}
+```
+
+| Param | Default | Meaning |
+|---|---|---|
+| `regions` | `[]` | Places counted separately, each with `name`, `lat`, `lon` and `radius_nm` (25 to 1000, default 250). Overlapping regions count an aircraft in each. |
+| `surge_ratio` | `2.0` | Times the usual level that the count must reach. |
+| `surge_min` | `5` | Aircraft above the usual level that the count must also reach. |
+| `surge_min_tanker` | `3` | The same rise for tankers alone. |
+| `retention_days` | `60` | Days of hourly averages kept (15 to 365). |
+| `max_feed_age_s` | `300` | Seconds the feed's clock may differ from ours before the fetch counts as failed. |
+
 ### `cdc_hospital_load` — Hospital load (panel: Health)
 
 Weekly statewide hospital data from the CDC's National Healthcare Safety Network: inpatient and ICU bed occupancy, and the number of patients in hospital with COVID-19, influenza and RSV, compared with the same state two weeks earlier. The state comes from `location.state`. The default interval is 6 hours because the data updates weekly.

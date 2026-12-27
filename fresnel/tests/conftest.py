@@ -353,6 +353,7 @@ def adsb_feed(rows=None, clock=None, now_offset_s=0, seen_requests=None):
 
 def feeds() -> dict:
     return {**status_feeds(), "api.adsb.lol": adsb_feed(),
+        "opendata.adsb.fi": adsb_feed([{"hex": "ae57d1", "t": "C30J", "lat": 30.0, "lon": -90.0, "alt_baro": 19000, "seen_pos": 0.2}]),
         "api.weather.gov": {
             "features": [
                 {"properties": {"id": "a1", "event": "Flood Watch", "severity": "Minor",

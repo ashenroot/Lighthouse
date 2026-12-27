@@ -11,16 +11,16 @@
   const PREF_KEY = "lighthouse.prefs";
   const INTERVALS = [[0, "Off"], [1, "1m"], [5, "5m"], [15, "15m"], [30, "30m"], [60, "1h"]];
   const TITLES = {
-    brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Airspace", relay: "Relay", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
+    brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Airspace", military: "Military aircraft", relay: "Relay", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
     space: "Space weather", tropical: "Tropical", cyber: "Cyber", health: "Health",
     recalls: "Recalls", geo: "Internet outages", cloud: "Cloud & services",
   };
-  const DEFAULT_ORDER = ["brief", "local", "water", "airfire", "transport", "airspace", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "geo", "headlines"];
+  const DEFAULT_ORDER = ["brief", "local", "water", "airfire", "transport", "airspace", "military", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "geo", "headlines"];
   // Tabs group the panels by theme. A panel that is in no group still appears, under "Other", so a new source is never hidden.
   // The Keeper's Log (brief) is pinned above the tabs. The "All" tab is the whole board in one page.
   const GROUPS = [
     { id: "now", label: "Now", panels: ["local", "water", "airfire", "tropical"] },
-    { id: "aviation", label: "Aviation", panels: ["transport", "airspace"] },
+    { id: "aviation", label: "Aviation", panels: ["transport", "airspace", "military"] },
     { id: "relay", label: "Relay", panels: ["relay"] },
     { id: "infra", label: "Infrastructure", panels: ["grid", "supply", "finance", "federal", "cyber", "cloud", "space"] },
     { id: "health", label: "Health", panels: ["health", "recalls"] },
@@ -319,6 +319,34 @@
           h("div", { class: "sub scope-key" }, "North is up · triangles point along the track · teal = low · ringed = emergency or circling · centre is approximate"),
           list),
         h("div", { class: "air-side" }, side));
+    },
+    mil_air(e, d) {
+      const SVG = "http://www.w3.org/2000/svg";
+      const sv = (tag, attrs) => { const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v)); return n; };
+      const ROLE = { tanker: "tankers", transport: "transports", patrol: "patrol and surveillance", fighter: "fighters and bombers", helicopter: "helicopters", other: "other" };
+      // One week of hourly averages. The dashed line is the usual level for this hour of the day.
+      const spark = (s) => {
+        const W = 300, H = 36, vals = s.trend, top = Math.max(1, s.usual || 0, ...vals.filter((v) => v != null));
+        const x = (i) => ((i / (vals.length - 1)) * W).toFixed(1), y = (v) => (H - 2 - ((H - 4) * v) / top).toFixed(1);
+        const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "mil-spark", preserveAspectRatio: "none", role: "img", "aria-label": `${s.name}: military aircraft airborne over the last 7 days` });
+        if (s.usual != null) svg.appendChild(sv("line", { x1: 0, x2: W, y1: y(s.usual), y2: y(s.usual), class: "usual" }));
+        let run = [];
+        const flush = () => { if (run.length > 1) svg.appendChild(sv("polyline", { points: run.join(" "), class: "line" })); run = []; };
+        vals.forEach((v, i) => { if (v == null) flush(); else run.push(`${x(i)},${y(v)}`); });
+        flush();
+        return svg;
+      };
+      const rows = d.surges.map((s) => row(`${s.series}: ${s.what}`, `${s.now} airborne · ${s.usual >= 0.5 ? "usual ~" + s.usual : "usually none"}`, { url: e.source_url, tone: "active" }));
+      if (d.learning) rows.push(row("Normal level", `learning · ${d.learned_days} of ${d.need_days} days on file`, { url: e.source_url }));
+      d.series.forEach((s) => {
+        const roles = Object.entries(s.roles).map(([r, n]) => `${n} ${ROLE[r] || r}`).join(" · ");
+        rows.push(h("div", { class: "mil" + (s.hot || s.hot_tankers ? " hot" : "") },
+          row(s.name, `${s.count} airborne` + (s.usual != null ? ` · usual ~${s.usual}` : ""), { url: e.source_url, tone: s.hot ? "active" : null }),
+          roles ? h("div", { class: "mil-roles" }, roles) : null,
+          spark(s)));
+      });
+      rows.push(h("div", { class: "mil-cap" }, "Trend: last 7 days, hourly average. The dashed line is the usual level for this hour of the day."));
+      return rows;
     },
     stb_rail_service(e, d) {
       const fmt = (n, unit) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}${unit}`;

@@ -21,6 +21,7 @@ from .federal_register import FederalRegister
 from .drought import Drought
 from .faa_airports import FaaAirports
 from .grid_operators import GridOperators
+from .mil_air import MilAir
 from .nerc_alerts import NercAlerts
 from .nhc_storms import NhcStorms
 from .nifc_wildfires import NifcWildfires
@@ -42,7 +43,7 @@ from .weather_outlooks import SpcOutlook, WpcRainfallOutlook
 
 REGISTRY: dict[str, type[Source]] = {
     cls.id: cls for cls in (
-        NwsAlerts, OpenFema, UsgsQuakes, FaaAirports, AviationWeather, AdsbAirspace, CdcWastewater,
+        NwsAlerts, OpenFema, UsgsQuakes, FaaAirports, AviationWeather, AdsbAirspace, MilAir, CdcWastewater,
         FdaRecalls, CpscRecalls, CisaKev, SwpcKp, SwpcScales, NhcStorms,
         OdinOutages, Doe202c, NercAlerts, GridOperators, Chokepoints, AirQuality, NifcWildfires, FdicFailures, FederalRegister, SpcStormReports, RssHeadlines, IodaOutages, AviationForecast, SpcOutlook, EiaFuelPrices,
     AirNowAqi, EiaGridDemand, CdcHospitalLoad, FdaDrugShortages, CbpBorderWaits, StbRailService, ServiceStatus,

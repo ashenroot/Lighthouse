@@ -94,7 +94,7 @@ class Relay:
             raise ValueError(f"unknown sources in config: {sorted(unknown)}; known: {sorted(REGISTRY)}")
 
         self._extra_clients: list[httpx.AsyncClient] = []
-        ctx = Context(client=self.client, location=config.location, now=now, keys=self.key, peer=self.peer_data, grant_tiles=self.basemap.grant)
+        ctx = Context(client=self.client, location=config.location, now=now, keys=self.key, peer=self.peer_data, grant_tiles=self.basemap.grant, data_dir=Path(config.server.data_dir))
         self._recheck: dict[str, float] = {}
         self.sources = {}
         self.states: dict[str, SourceState] = {}

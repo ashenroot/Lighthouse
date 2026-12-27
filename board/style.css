@@ -211,3 +211,11 @@ a.rail-row:hover{background:#1b252c}
 .dt-head{color:var(--muted);text-transform:uppercase;font-size:11px;letter-spacing:.04em}
 .dt-row span:not(:first-child){text-align:right}
 .traf-note{margin-top:12px}
+
+.mil{padding:6px 0 10px;border-top:1px solid var(--line-soft)}
+.mil-roles{font-size:12px;color:var(--muted);margin:2px 0 4px}
+.mil-spark{width:100%;height:36px;display:block}
+.mil-spark .line{fill:none;stroke:var(--accent);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.mil-spark .usual{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;opacity:.7;vector-effect:non-scaling-stroke}
+.mil.hot .mil-spark .line{stroke:var(--warn)}
+.mil-cap{font-size:11px;color:var(--muted);margin-top:6px}
