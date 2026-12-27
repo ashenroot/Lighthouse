@@ -52,6 +52,11 @@ def test_without_a_zip_the_old_fields_are_still_required():
     assert Location(lat=39.1, lon=-94.6, state="MO", county_fips="29095").zip is None
 
 
+def test_a_place_outside_the_us_needs_no_state_or_county():
+    uk = Location(name="London", lat=51.5, lon=-0.1, country="gb")
+    assert uk.country == "GB" and uk.public()["state"] is None and uk.public()["county_fips"] is None
+
+
 def test_the_published_location_never_carries_the_zip():
     pub = Location(zip="64111").public()
     assert "zip" not in pub and "64111" not in str(pub)

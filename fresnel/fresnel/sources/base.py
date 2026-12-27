@@ -57,6 +57,7 @@ class Source:
     title = ""
     panel = ""
     page = ""  # the publisher's own page, linked from the panel even before the first successful fetch
+    default_on = True  # False: runs only when config.yaml lists it under `sources`, for a feed that covers one country
     tier = "primary"  # primary | fragile
     default_interval = 300
     default_params: dict[str, Any] = {}

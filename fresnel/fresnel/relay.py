@@ -100,7 +100,7 @@ class Relay:
         self.states: dict[str, SourceState] = {}
         for sid, cls in REGISTRY.items():
             cfg = config.sources.get(sid)
-            if cfg is not None and not cfg.enabled:
+            if (cfg is not None and not cfg.enabled) or (cfg is None and (config.only_listed_sources or not cls.default_on)):
                 continue
             if cfg is None:
                 cfg = SourceCfg()
@@ -304,6 +304,7 @@ class Relay:
             "schema": 1,
             "generated_at": iso(now),
             "location": self.config.location.public(),
+            "zip_lookup": self.config.visitors.enabled,  # the board hides its ZIP box when visitors cannot look up places
             "panels": panels,
             "sources": sources,
             "setup": self.setup_items(),

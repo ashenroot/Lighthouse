@@ -30,8 +30,9 @@ class Location(Strict):
     zip: str | None = None
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
-    state: str = Field(min_length=2, max_length=2)
-    county_fips: str
+    country: str = Field(default="US", min_length=2, max_length=2)  # two letters; anything but US makes state and county_fips optional
+    state: str | None = Field(default=None, min_length=2, max_length=2)
+    county_fips: str | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -52,18 +53,25 @@ class Location(Strict):
 
     @field_validator("county_fips")
     @classmethod
-    def _fips(cls, v: str) -> str:
-        if not (len(v) == 5 and v.isdigit()):
+    def _fips(cls, v: str | None) -> str | None:
+        if v is not None and not (len(v) == 5 and v.isdigit()):
             raise ValueError("county_fips must be 5 digits, e.g. '29095'")
         return v
 
+    @model_validator(mode="after")
+    def _us_needs_state(self) -> "Location":
+        self.country = self.country.upper()
+        if self.country == "US" and not (self.state and self.county_fips):
+            raise ValueError("a US location needs state and county_fips (or a zip); for a place elsewhere set country, for example country: GB")
+        return self
+
     @property
     def state_fips(self) -> str:
-        return self.county_fips[:2]
+        return (self.county_fips or "")[:2]
 
     @property
     def county_code(self) -> str:
-        return self.county_fips[2:]
+        return (self.county_fips or "")[2:]
 
     # Anything the relay publishes (links, snapshot) uses coordinates rounded to
     # 0.1 degree (about 11 km), so a public relay does not reveal a precise spot.
@@ -78,7 +86,8 @@ class Location(Strict):
     def public(self) -> dict:
         return {
             "name": self.name,
-            "state": self.state.upper(),
+            "country": self.country,
+            "state": self.state.upper() if self.state else None,
             "county_fips": self.county_fips,
             "approx_lat": self.public_lat,
             "approx_lon": self.public_lon,
@@ -204,6 +213,7 @@ class Config(Strict):
     visitors: Visitors = Field(default_factory=Visitors)
     http: Http = Field(default_factory=Http)
     sources: dict[str, SourceCfg] = Field(default_factory=dict)
+    only_listed_sources: bool = False  # true: run just the sources named under `sources`, not every source the relay knows
     push: dict[str, PushSlot] = Field(default_factory=_default_push)
     foghorn: Foghorn = Field(default_factory=Foghorn)
     metrics: MetricsCfg = Field(default_factory=MetricsCfg)

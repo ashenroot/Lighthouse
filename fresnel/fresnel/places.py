@@ -235,7 +235,7 @@ class Places:
         base["location"] = place.location.public()
         if not admin:
             base["setup"] = []  # setup items tell the owner to run commands; they mean nothing for a visitor's place
-        info.update(ok=True, name=place.location.name, state=place.location.state.upper(),
+        info.update(ok=True, name=place.location.name, state=(place.location.state or "").upper(),
                     ttl_seconds=None if admin else self.cfg.ttl_seconds,
                     loading=sum(1 for sid in shown if place.states.get(sid) is None or place.states[sid].last_success is None))
         return base

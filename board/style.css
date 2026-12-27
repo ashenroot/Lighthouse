@@ -139,6 +139,7 @@ details.fold.t-active>summary .v{color:var(--warn)}
 
 
 .zip{display:flex;align-items:center;gap:6px;padding:3px 6px 3px 12px}
+.zip[hidden]{display:none}
 .zip input{font:inherit;font-size:12px;width:92px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--strong)}
 .zip input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .mini{font:inherit;font-size:12px;padding:4px 9px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--accent);cursor:pointer}

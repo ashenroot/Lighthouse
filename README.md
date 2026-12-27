@@ -96,6 +96,19 @@ Each panel belongs to a tab. A tab's badge counts its active panels, and the **A
 | Air & fire | air quality (EPA AirNow monitors with a free key, otherwise modeled), NIFC wildfires | US AQI of 101 or more, an uncontained fire of 100+ acres within 100 km |
 | Tropical | National Hurricane Center | a storm in the basin you watch |
 
+### Great Britain
+
+A relay set up for Great Britain (see [Running outside the US](docs/configuration.md#running-outside-the-us)) uses these in place of the US feeds. They are off in a US install unless you list them.
+
+| Panel | Feeds | Turns active when |
+|---|---|---|
+| Threat level | UK national terrorism threat level, from GOV.UK | the level reaches the one you set (default critical; the panel always shows the current level) |
+| Local | Met Office weather warnings | an amber or red warning (or a warning with no stated colour) |
+| Water | Environment Agency flood warnings (England) | a flood warning or severe flood warning (alerts are listed, not flagged) |
+| Power grid | Elexon system warnings, carbon intensity and generation mix | a serious system notice (margin, demand control, emergency) in the last 12 hours |
+| Health | UKHSA influenza, RSV and COVID-19 trends for England | a level you set for an illness (starting points, not official thresholds) |
+| Recalls | Food Standards Agency alerts | a food alert for action in the last 3 days |
+
 ### Aviation
 
 | Panel | Feeds | Turns active when |

@@ -54,6 +54,7 @@ location:
 | `zip` | A US ZIP Code, in quotes (YAML reads an unquoted leading zero as a different number). Fills in `lat`, `lon`, `state`, `county_fips` and `name` for whatever you leave out. The point is the ZIP area's interior point, which can sit a few miles from a given address, and the county is the one covering most of the ZIP's land. Not every ZIP exists as an area: PO-box-only and unassigned ZIPs are refused with a message. The ZIP itself is never published. |
 | `name` | The label shown in the board's header. Free text. Default `Home`, or the county and state when `zip` is set. |
 | `lat`, `lon` | Decimal degrees. North and east are positive. Used to ask the weather and earthquake services about your point, and to find the nearest stream gauges. |
+| `country` | Two-letter country code, default `US`. A US location needs `state` and `county_fips` (or a `zip`). Anywhere else, set `country` (for example `GB`) and leave those two out; the US-only sources then need turning off, see [`only_listed_sources`](#sources) and [Running outside the US](#running-outside-the-us). |
 | `state` | Two-letter state code. Used for state-level feeds (wastewater, recalls) and drought. |
 | `county_fips` | Five digits, state plus county, quoted so YAML keeps leading zeros. Used for FEMA declarations and the drought map. `fresnel init` looks it up; or find yours in the Census FIPS list. |
 
@@ -189,6 +190,19 @@ sources:
 | `proxy` | none | Fetch this one source through a proxy (`http://`, `https://`, `socks5://` or `socks5h://`). For feeds that block your server's network. See [Sources](sources.md#when-a-feed-blocks-your-server). |
 
 A source name that does not exist stops the relay from starting, and the message lists the valid ones.
+
+Two settings change which sources run. A source for one country's feeds (the Great Britain ones) is **off until you list it** under `sources`. And for a relay watching a place outside the US, a top-level `only_listed_sources: true` runs just the sources named under `sources`, so none of the US feeds run and show as unknown:
+
+```yaml
+only_listed_sources: true
+sources:
+  met_office_warnings: {}
+  ea_floods: {}
+```
+
+### Running outside the US
+
+Set `location.country`, give `lat` and `lon`, set `only_listed_sources: true`, set `visitors.enabled: false` (visitor places are keyed by US ZIP Code, so the board hides its ZIP box), and list the sources you want. [`config.uk.example.yaml`](../fresnel/config.uk.example.yaml) is a working starting point for Great Britain. The aircraft, military aircraft, space weather, cyber, cloud status, internet outage and headline sources work anywhere.
 
 ## `push`
 

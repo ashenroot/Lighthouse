@@ -1,0 +1,50 @@
+# A relay for Great Britain. Copy to config.yaml and run `fresnel check`. Every option is in config.example.yaml.
+# The board shows a ZIP box only when visitors can look up places, which they cannot outside the US.
+
+location:
+  name: London
+  country: GB
+  lat: 51.5
+  lon: -0.12
+
+only_listed_sources: true     # run only the sources named below, none of the US feeds
+
+visitors:
+  enabled: false              # visitor places are keyed by US ZIP Code
+
+http:
+  user_agent: "lighthouse-fresnel (you@example.com)"
+
+sources:
+  uk_threat_level: {}         # params: active_level (default critical)
+  met_office_warnings:
+    params:
+      regions: [se]           # London & South East England; [UK] for the whole country
+      active_min_colour: amber
+  ea_floods:
+    params:
+      counties: [London]      # empty for all England
+  uk_grid: {}
+  ukhsa_respiratory: {}
+  fsa_alerts: {}
+
+  # These work anywhere.
+  adsb_airspace: {}           # the window is centred on location
+  mil_air:
+    params:
+      regions:
+        - {name: UK and North Sea, lat: 54.5, lon: -2.0, radius_nm: 400}
+  aviation_weather:
+    params:
+      airports: [EGLL, EGKK, EGSS]
+  swpc_kp: {}
+  swpc_scales: {}
+  cisa_kev: {}
+  service_status: {}
+  ioda_outages: {}
+  rss_headlines:
+    params:
+      feeds:
+        - {name: BBC UK, url: "https://feeds.bbci.co.uk/news/uk/rss.xml"}
+        - {name: BBC World, url: "https://feeds.bbci.co.uk/news/world/rss.xml"}
+        - {name: NCSC, url: "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml", max_items: 3}

@@ -12,14 +12,14 @@
   const INTERVALS = [[0, "Off"], [1, "1m"], [5, "5m"], [15, "15m"], [30, "30m"], [60, "1h"]];
   const TITLES = {
     brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Local airspace", military: "Military aircraft", relay: "Relay", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
-    space: "Space weather", tropical: "Tropical", cyber: "Cyber", health: "Health",
+    space: "Space weather", threat: "Threat level", tropical: "Tropical", cyber: "Cyber", health: "Health",
     recalls: "Recalls", geo: "Internet outages", cloud: "Cloud & services",
   };
-  const DEFAULT_ORDER = ["brief", "local", "water", "airfire", "transport", "airspace", "military", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "geo", "headlines"];
+  const DEFAULT_ORDER = ["brief", "threat", "local", "water", "airfire", "transport", "airspace", "military", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "geo", "headlines"];
   // Tabs group the panels by theme. A panel that is in no group still appears, under "Other", so a new source is never hidden.
   // The Keeper's Log (brief) is pinned above the tabs. The "All" tab is the whole board in one page.
   const GROUPS = [
-    { id: "now", label: "Now", panels: ["local", "water", "airfire", "tropical"] },
+    { id: "now", label: "Now", panels: ["threat", "local", "water", "airfire", "tropical"] },
     { id: "aviation", label: "Aviation", panels: ["transport", "airspace", "military"] },
     { id: "relay", label: "Relay", panels: ["relay"] },
     { id: "infra", label: "Infrastructure", panels: ["grid", "supply", "finance", "federal", "cyber", "cloud", "space"] },
@@ -146,6 +146,37 @@
   });
 
   const RENDER = {
+    met_office_warnings(e, d) {
+      if (!d.warnings.length) return [row("Met Office warnings", "None in force", { url: e.source_url, tone: "ok" })];
+      return d.warnings.slice(0, 6).map((w) =>
+        row(w.colour ? w.colour.charAt(0).toUpperCase() + w.colour.slice(1) : "Warning", clip(w.title, 70), { url: w.url, tone: !w.colour || w.colour !== "yellow" ? "active" : null }));
+    },
+    ea_floods(e, d) {
+      if (!d.items.length) return [row("Flood warnings", "None in England", { url: e.source_url, tone: "ok" })];
+      return d.items.slice(0, 6).map((i) =>
+        row(["", "Severe", "Warning", "Alert"][i.level], clip(i.name, 44) + (i.county ? " · " + i.county : ""), { url: i.url, tone: i.level <= 2 ? "active" : null }));
+    },
+    uk_grid(e, d) {
+      const top = d.generation.filter((g) => g.pct >= 1).slice(0, 4).map((g) => `${g.fuel} ${Math.round(g.pct)}%`).join(" · ");
+      const rows = [row("Carbon intensity", `${d.carbon.value} gCO₂/kWh · ${d.carbon.index}`, { url: e.source_url }), row("Generation", top, { url: e.source_url })];
+      if (!d.warnings.length) return rows.concat([row("System warnings", "None", { url: e.source_url, tone: "ok" })]);
+      return rows.concat(d.warnings.slice(0, 4).map((w) => row(w.type, clip(w.text, 80), { url: e.source_url, tone: w.serious ? "active" : null })));
+    },
+    uk_threat_level(e, d) {
+      const rows = [row("National", `${d.national.toUpperCase()} · ${d.meaning}`, { url: e.source_url, tone: e.status === "active" ? "active" : null })];
+      if (d.northern_ireland) rows.push(row("Northern Ireland-related", `${d.northern_ireland.toUpperCase()} · ${d.northern_ireland_meaning}`, { url: e.source_url }));
+      return rows;
+    },
+    ukhsa_respiratory(e, d) {
+      return d.illnesses.map((i) => {
+        const dir = i.value > i.previous ? "▲" : i.value < i.previous ? "▼" : "▬";
+        return row(i.illness, `${i.value} ${dir} ${i.unit} · week of ${i.date}` + (i.revisable ? " (may be revised)" : ""), { url: e.source_url, tone: i.active ? "active" : null });
+      });
+    },
+    fsa_alerts(e, d) {
+      if (!d.alerts.length) return [row("Food alerts", e.summary, { url: e.source_url, tone: "ok" })];
+      return d.alerts.slice(0, 5).map((a) => row(`${a.kind_label} · ${a.date}`, clip(a.title, 80), { url: a.url, tone: a.kind === "FAFA" ? "active" : null }));
+    },
     nws_alerts(e, d) {
       if (!d.alerts.length) return [row("NWS alerts", "None active", { url: e.source_url, tone: "ok" })];
       return d.alerts.slice(0, 6).map((a) =>
@@ -998,10 +1029,11 @@
     const p = s && s.place;
     if (s) {
       const shown = place.zip && p && p.ok;
-      $("where").textContent = `${s.location.name} · county ${s.location.county_fips}` + (shown ? ` · ZIP ${place.zip}` : "") +
+      $("where").textContent = s.location.name + (s.location.county_fips ? ` · county ${s.location.county_fips}` : "") + (shown ? ` · ZIP ${place.zip}` : "") +
         (shown && p.loading ? ` · loading local data (${p.loading})` : "");
       $("role").hidden = !(p && p.role === "owner");
     }
+    $("zipform").hidden = s ? s.zip_lookup === false : false;
     $("zip-reset").hidden = !place.zip;
     if (document.activeElement !== $("zip")) $("zip").value = place.zip || "";
     const now = new Date();

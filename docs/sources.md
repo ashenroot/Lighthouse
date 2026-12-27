@@ -636,6 +636,68 @@ Goes **active** when a storm is in a basin you watch. Storms elsewhere are liste
 |---|---|---|
 | `basins` | `[al]` | `al` Atlantic, `ep` eastern Pacific, `cp` central Pacific. |
 
+## Great Britain
+
+These sources are off in a US install until you list them under `sources`, and a relay for Great Britain is described in [Running outside the US](configuration.md#running-outside-the-us). None needs a key. The Met Office, Environment Agency, Elexon, UKHSA, Food Standards Agency and GOV.UK data is published under the Open Government Licence; the Met Office asks that each warning links back to its own page, which the panel does.
+
+### `uk_threat_level` — UK terrorism threat level (panel: Threat level)
+
+The national threat level from GOV.UK's terrorism threat levels page (read through its content API), with the separate Northern Ireland-related level. The level is set by the Joint Terrorism Analysis Centre. Default interval 30 minutes. The text is read from the sentence "The threat to the UK ... from terrorism is *level*", so if GOV.UK rewords it the source fails (grey) with "could not read the threat level" instead of guessing. MI5's own page sits behind a bot check, which is why this reads GOV.UK.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `active_level` | `critical` | The level at which the panel turns active: `low`, `moderate`, `substantial`, `severe` or `critical`. The panel shows the current level whatever this is set to. |
+
+### `met_office_warnings` — Weather warnings (panel: Local)
+
+Met Office severe weather warnings from its RSS feeds. Default interval 10 minutes. A warning is yellow, amber or red, read from the headline. The feed is empty when nothing is in force. I have not seen an item in a live feed (none was in force when this was written), so the field handling follows the RSS format and is tested against a constructed sample.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `regions` | `[UK]` | Feed codes: `UK` (whole country), `ni`, `wl`, `sw`, `se` (London and South East England), `em`, `wm`, `ee`, `yh`, `ne`, `nw`, and for Scotland `ta` (Central, Tayside and Fife), `gr` (Grampian), `he` (Highlands and Eilean Siar), `st` (Strathclyde). Others may exist; an unknown code is reported as an error. |
+| `active_min_colour` | `amber` | `yellow`, `amber` or `red`. A warning whose colour cannot be read counts as active. |
+
+### `ea_floods` — Flood warnings (panel: Water)
+
+Environment Agency flood warnings and alerts for England (Scotland, Wales and Northern Ireland have their own agencies, not covered here). Default interval 10 minutes. Severe flood warnings and flood warnings turn the panel active; flood alerts ("flooding is possible") are listed without turning it active, because dozens can be out in a wet week.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `counties`, `areas` | empty | Keep only flood areas whose county or EA area name contains one of these words (`[london]`, `[thames]`). Empty keeps all England. |
+| `active_max_level` | `2` | `1` severe warning only, `2` warnings too, `3` alerts too. |
+| `max_items` | `25` | Most areas listed. |
+
+### `uk_grid` — Great Britain grid (panel: Power grid)
+
+System warnings from Elexon's BMRS, the grid's carbon intensity and the generation mix (the Carbon Intensity API). Default interval 10 minutes. Routine "SO-SO trades" notices are dropped. A warning counts as serious, and turns the panel active for `active_hours`, when its type matches `alert_pattern`. That pattern is my reading of the serious notices (electricity margin, demand control, emergency, disconnection, black start, system stress), not an official list, so check the warning types the panel shows and adjust it.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `window_hours` | `48` | How far back warnings are listed. |
+| `active_hours` | `12` | How long a serious warning keeps the panel active. |
+| `alert_pattern` | see above | A regular expression matched against the warning type. |
+| `max_items` | `8` | Most warnings listed. |
+
+### `ukhsa_respiratory` — Respiratory illness, England (panel: Health)
+
+Influenza and RSV hospital admission rates (per 100,000, weekly) and the COVID-19 test positivity rate (7-day rolling, sampled weekly) for England, from the UKHSA data dashboard API, with the last eight weeks as a trend. Default interval 1 hour; tier fragile, because the dashboard API is new and its metric names may change. The latest weeks can be revised, and the panel says so. COVID-19 hospital admissions are not used because that series was last updated on 31 October when I checked.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `active_at` | Influenza 10, RSV 10, COVID-19 15 | The level, in the unit shown, at which that illness turns the panel active. These are my starting points, not UKHSA thresholds. |
+| `weeks` | `8` | Weeks in the trend. |
+
+### `fsa_alerts` — Food alerts (panel: Recalls)
+
+Food Standards Agency allergy alerts, product recalls and food alerts for action. Default interval 30 minutes. Allergy alerts and recalls are routine, so only a "food alert for action" turns the panel active, for `active_days` after it is issued or updated.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `window_days` | `14` | How far back alerts are listed. |
+| `active_days` | `3` | How long an action alert keeps the panel active. |
+| `active_kinds` | `[FAFA]` | Alert types that turn the panel active: `FAFA` (for action), `PRIN` (product recall information), `AA` (allergy alert). |
+| `max_items` | `15` | Most alerts listed. |
+
 ## When a feed blocks your server
 
 Some publishers sit behind a content network that refuses addresses belonging to hosting providers. The source then shows **`HTTP 403`** in `/v1/health` and its panel row says unknown. Confirm it with:

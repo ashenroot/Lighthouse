@@ -64,7 +64,7 @@ def cmd_check(args) -> None:
     relay = Relay(config)
     loc = config.location
     print(f"config        {config.config_path}")
-    print(f"location      {loc.name} ({loc.state}, county {loc.county_fips}, about {loc.public_lat}, {loc.public_lon})"
+    print(f"location      {loc.name} ({(str(loc.state) + ', county ' + str(loc.county_fips)) if loc.state else 'outside the US'}, about {loc.public_lat}, {loc.public_lon})"
           + (f" from ZIP {loc.zip}" if loc.zip else ""))
     print(f"listens on    {config.server.host}:{config.server.port}")
     print(f"data          {config.server.data_dir}")

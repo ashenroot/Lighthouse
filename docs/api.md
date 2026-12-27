@@ -12,8 +12,9 @@ Everything the board needs, in one document.
 {
   "schema": "...",
   "generated_at": "2026-10-14T18:40:02Z",
-  "location": {"name": "Kansas City, MO", "state": "MO", "county_fips": "29095",
+  "location": {"name": "Kansas City, MO", "country": "US", "state": "MO", "county_fips": "29095",
                "approx_lat": 39.1, "approx_lon": -94.6},
+  "zip_lookup": true,
   "panels": {"local": {"status": "nominal", "sources": ["nws_alerts", "openfema"]}, ...},
   "sources": {"nws_alerts": { ... }, ...},
   "setup": [{"id": "...", "title": "...", "panel": "...", "key": "eia", "label": "EIA", "signup_url": "...", "command": "fresnel key set eia"}],
@@ -21,7 +22,7 @@ Everything the board needs, in one document.
 }
 ```
 
-`location` is public, so the coordinates are rounded to 0.1 degree. `panels` maps each panel to its worst status and its source ids; `sources` maps each enabled source id to its envelope; `setup` lists sources that are waiting for a free API key (see [API keys](keys.md)); they are left out of `sources` and `panels`. `push` holds what outside producers sent.
+`location` is public, so the coordinates are rounded to 0.1 degree (`state` and `county_fips` are null outside the US). `zip_lookup` is false when visitors cannot look up places, and the board then hides its ZIP box. `panels` maps each panel to its worst status and its source ids; `sources` maps each enabled source id to its envelope; `setup` lists sources that are waiting for a free API key (see [API keys](keys.md)); they are left out of `sources` and `panels`. `push` holds what outside producers sent.
 
 The response has an `ETag`. Send it back as `If-None-Match` and an unchanged snapshot answers `304` with no body. The board does this on every refresh.
 
