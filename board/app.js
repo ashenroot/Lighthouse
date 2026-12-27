@@ -328,7 +328,7 @@
       const spark = (s) => {
         const W = 300, H = 36, vals = s.trend, top = Math.max(1, s.usual || 0, ...vals.filter((v) => v != null));
         const x = (i) => ((i / (vals.length - 1)) * W).toFixed(1), y = (v) => (H - 2 - ((H - 4) * v) / top).toFixed(1);
-        const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "mil-spark", preserveAspectRatio: "none", role: "img", "aria-label": `${s.name}: military aircraft airborne over the last 7 days` });
+        const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "mil-spark", preserveAspectRatio: "none", role: "img", "aria-label": `${s.name}: military aircraft airborne over the last 14 days` });
         if (s.usual != null) svg.appendChild(sv("line", { x1: 0, x2: W, y1: y(s.usual), y2: y(s.usual), class: "usual" }));
         let run = [];
         const flush = () => { if (run.length > 1) svg.appendChild(sv("polyline", { points: run.join(" "), class: "line" })); run = []; };
@@ -401,7 +401,7 @@
           list.length ? fold("mil_" + s.name, "Aircraft", `${s.aircraft.length}${s.count > s.aircraft.length ? " of " + s.count : ""}`, [h("div", { class: "mil-list" }, list)]) : null);
       });
       rows.push(h("div", { class: "mil-grid" }, blocks));
-      rows.push(h("div", { class: "mil-cap" }, "Trend: last 7 days, hourly average. The dashed line is the usual level for this hour of the day."));
+      rows.push(h("div", { class: "mil-cap" }, "Trend: last 14 days, hourly average. The dashed line is the usual level for this hour of the day."));
       return rows;
     },
     stb_rail_service(e, d) {

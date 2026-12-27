@@ -46,7 +46,7 @@ TYPES = {
 }
 ROLE_OF = {t: role for role, types in TYPES.items() for t in types}
 MAX_LISTED = 150  # aircraft drawn per region map, nearest the centre first
-HOURS = 168  # the trend drawn on the board: one week of hourly averages
+HOURS = 336  # the trend drawn on the board: two weeks of hourly averages
 BASE_DAYS = 14  # how far back the usual level looks
 BASE_NEEDED = 5  # days of the same hour on file before the source judges anything
 MIN_SAMPLES = 3  # fetches in an hour for it to count towards a usual level

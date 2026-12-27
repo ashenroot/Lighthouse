@@ -120,7 +120,7 @@ async def test_a_week_of_normal_traffic_stays_nominal_and_learns(config, clock):
     env = await run_days(config, clock, 7, steady())
     assert env["status"] == "nominal" and env["data"]["learning"] is False
     straits = next(s for s in env["data"]["series"] if s["name"] == CUBA["name"])
-    assert straits["usual"] == 4.0 and len(straits["trend"]) == 168
+    assert straits["usual"] == 4.0 and len(straits["trend"]) == 336
 
 
 @pytest.mark.asyncio
