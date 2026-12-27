@@ -164,3 +164,20 @@ async def test_history_survives_a_restart_and_a_damaged_file_starts_over(config,
 
 def test_the_default_rate_is_far_inside_the_providers_limit():
     assert MilAir.default_interval >= 60
+
+
+@pytest.mark.asyncio
+async def test_a_region_publishes_a_map_and_its_aircraft_without_hex_codes(config, clock):
+    rows = [jet("a1b2c3", "K35R", flight="KING21  "), jet("zz9999", "F16", lat=23, lon=-81), jet("far000", "F16", lat=59, lon=-149)]
+    granted = []
+    r = relay_with(config, clock, rows, regions=[CUBA])
+    r.sources["mil_air"].ctx.grant_tiles = lambda z, tiles: granted.append((z, tiles))
+    await r.refresh("mil_air")
+    env = r.envelope("mil_air")
+    world, straits = env["data"]["series"]
+    assert "map" not in world and "aircraft" not in world
+    assert straits["map"]["attribution"] and straits["map"]["tiles"] and granted == [(straits["map"]["z"], straits["map"]["tiles"])]
+    assert {a["role"] for a in straits["aircraft"]} == {"tanker", "fighter"}
+    tanker = next(a for a in straits["aircraft"] if a["role"] == "tanker")
+    assert tanker["call"] == "KING21" and 0 <= tanker["u"] <= 1 and 0 <= tanker["v"] <= 1
+    assert "a1b2c3" not in json.dumps(env) and "zz9999" not in json.dumps(env)

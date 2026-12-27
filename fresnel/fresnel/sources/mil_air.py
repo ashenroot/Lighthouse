@@ -24,6 +24,8 @@ from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 from statistics import median
 
+from .. import basemap
+from .adsb_airspace import clean
 from .base import RateLimited, Result, Source, SourceError
 
 URL = "https://opendata.adsb.fi/api/v2/mil"
@@ -41,6 +43,7 @@ TYPES = {
     "helicopter": {"H60", "H64", "H47", "H53", "H1", "V22"},
 }
 ROLE_OF = {t: role for role, types in TYPES.items() for t in types}
+MAX_LISTED = 150  # aircraft drawn per region map, nearest the centre first
 HOURS = 168  # the trend drawn on the board: one week of hourly averages
 BASE_DAYS = 14  # how far back the usual level looks
 BASE_NEEDED = 5  # days of the same hour on file before the source judges anything
@@ -138,6 +141,14 @@ class MilAir(Source):
         self.stale_after = cfg.stale_after or max(self.interval * 3, 900)
         keep = max(BASE_DAYS + 1, min(365, int(self.params["retention_days"])))
         self.history = History(ctx.data_dir / "mil_air.json" if ctx.data_dir else None, keep)
+        self._plans: dict[tuple, dict] = {}
+
+    def plan(self, r: dict) -> dict:
+        """The map window of a region: a square twice its radius across. The relay serves exactly these tiles and no others."""
+        key = (r["lat"], r["lon"], r["radius_nm"])
+        if key not in self._plans:
+            self._plans[key] = basemap.plan(r["lat"], r["lon"], 2 * r["radius_nm"], 2 * r["radius_nm"])
+        return self._plans[key]
 
     def regions(self) -> list[dict]:
         out = []
@@ -171,6 +182,10 @@ class MilAir(Source):
             raise SourceError("the feed's clock is out of step with ours; its data may be stale")
 
         counts = {"Worldwide": {"total": 0}, **{r["name"]: {"total": 0} for r in regions}}
+        shown: dict[str, list[tuple[float, dict]]] = {r["name"]: [] for r in regions}
+        plans = {r["name"]: self.plan(r) for r in regions}
+        for r in regions:
+            self.ctx.grant_tiles(plans[r["name"]]["z"], plans[r["name"]]["tiles"])
 
         def tally(name: str, role: str) -> None:
             counts[name]["total"] += 1
@@ -184,8 +199,15 @@ class MilAir(Source):
             role = role_of(a)
             tally("Worldwide", role)
             for r in regions:
-                if miles(r["lat"], r["lon"], a["lat"], a["lon"]) <= r["radius_nm"]:
+                dist = miles(r["lat"], r["lon"], a["lat"], a["lon"])
+                if dist <= r["radius_nm"]:
                     tally(r["name"], role)
+                    u, v = basemap.project(plans[r["name"]], a["lat"], a["lon"])  # the hex code stays here; it is never published
+                    alt = a.get("alt_baro")
+                    shown[r["name"]].append((dist, {
+                        "u": round(u, 4), "v": round(v, 4), "role": role, "type": clean(a.get("t"), 4), "call": clean(a.get("flight"), 8),
+                        "alt": int(alt) if num(alt) else None, "gs": int(a["gs"]) if num(a.get("gs")) else None,
+                    }))
         if counts["Worldwide"]["total"] == 0:
             raise SourceError("the feed listed no airborne military aircraft")
 
@@ -213,6 +235,11 @@ class MilAir(Source):
                 "usual": None if usual is None else round(usual, 1), "usual_tankers": None if usual_tanker is None else round(usual_tanker, 1),
                 "hot": hot, "hot_tankers": hot_tanker, "trend": self.history.trend(when, name),
             })
+            if name in shown:
+                plan = plans[name]
+                series[-1]["map"] = {"z": plan["z"], "tiles": plan["tiles"], "view": plan["view"], "attribution": basemap.ATTRIBUTION}
+                series[-1]["radius_nm"] = next(r["radius_nm"] for r in regions if r["name"] == name)
+                series[-1]["aircraft"] = [a for _, a in sorted(shown[name], key=lambda t: t[0])[:MAX_LISTED]]
 
         learning = learned < BASE_NEEDED
         data = {"airborne": counts["Worldwide"]["total"], "series": series, "surges": surges, "learning": learning,

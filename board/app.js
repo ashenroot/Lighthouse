@@ -336,13 +336,42 @@
         flush();
         return svg;
       };
+      // A square window on the region: relay-cached OpenStreetMap tiles, a dashed ring where the counting stops, and one mark per aircraft.
+      // Each role has its own shape as well as its own colour.
+      const mark = (role) => ({
+        tanker: () => sv("polygon", { points: "0,-11 11,0 0,11 -11,0" }), transport: () => sv("circle", { r: 8 }),
+        patrol: () => sv("rect", { x: -8, y: -8, width: 16, height: 16 }), fighter: () => sv("polygon", { points: "0,-11 9,8 -9,8" }),
+        helicopter: () => sv("path", { d: "M-10,-3 H-3 V-10 H3 V-3 H10 V3 H3 V10 H-3 V3 H-10 Z" }), other: () => sv("circle", { r: 4.5 }),
+      }[role] || (() => sv("circle", { r: 4.5 })))();
+      const regionMap = (s) => {
+        const W = 1000, [x0, y0, x1, y1] = s.map.view, k = W / (x1 - x0), base = RELAY ? RELAY + "/v1/map/" : "v1/map/";
+        const svg = sv("svg", { class: "map mil-map", viewBox: `0 0 ${W} ${W}`, role: "img", "aria-label": `Map of ${s.count} military aircraft within ${Math.round(s.radius_nm)} nautical miles of the centre of ${s.name}` });
+        svg.style.aspectRatio = "1 / 1";
+        const tiles = sv("g", { class: "tiles" });
+        s.map.tiles.forEach(([tx, ty]) => {
+          const img = sv("image", { href: `${base}${s.map.z}/${tx}/${ty}.png`, x: ((tx - x0) * k).toFixed(2), y: ((ty - y0) * k).toFixed(2), width: (k + 0.6).toFixed(2), height: (k + 0.6).toFixed(2) });
+          img.addEventListener("error", () => img.remove());
+          tiles.append(img);
+        });
+        svg.append(tiles, sv("circle", { class: "ring", cx: W / 2, cy: W / 2, r: W / 2 - 3 }));
+        s.aircraft.forEach((a) => {
+          const g = sv("g", { class: "mm r-" + a.role, transform: `translate(${(a.u * W).toFixed(1)} ${(a.v * W).toFixed(1)})` });
+          const t = sv("title", {});
+          t.textContent = [a.call, a.type, ROLE[a.role], a.alt != null ? a.alt.toLocaleString() + " ft" : null, a.gs != null ? a.gs + " kt" : null].filter(Boolean).join(" · ");
+          g.append(t, mark(a.role));
+          svg.append(g);
+        });
+        const credit = h("a", { class: "map-credit", href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, s.map.attribution);
+        return h("div", { class: "map-wrap" }, svg, credit);
+      };
       const rows = d.surges.map((s) => row(`${s.series}: ${s.what}`, `${s.now} airborne · ${s.usual >= 0.5 ? "usual ~" + s.usual : "usually none"}`, { url: e.source_url, tone: "active" }));
       if (d.learning) rows.push(row("Normal level", `learning · ${d.learned_days} of ${d.need_days} days on file`, { url: e.source_url }));
       d.series.forEach((s) => {
-        const roles = Object.entries(s.roles).map(([r, n]) => `${n} ${ROLE[r] || r}`).join(" · ");
+        const roles = Object.entries(s.roles).map(([r, n]) => h("span", { class: "rl r-" + r }, `${n} ${ROLE[r] || r}`));
         rows.push(h("div", { class: "mil" + (s.hot || s.hot_tankers ? " hot" : "") },
           row(s.name, `${s.count} airborne` + (s.usual != null ? ` · usual ~${s.usual}` : ""), { url: e.source_url, tone: s.hot ? "active" : null }),
-          roles ? h("div", { class: "mil-roles" }, roles) : null,
+          roles.length ? h("div", { class: "mil-roles" }, roles) : null,
+          s.map ? regionMap(s) : null,
           spark(s)));
       });
       rows.push(h("div", { class: "mil-cap" }, "Trend: last 7 days, hourly average. The dashed line is the usual level for this hour of the day."));
