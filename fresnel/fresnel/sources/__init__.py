@@ -22,6 +22,7 @@ from .drought import Drought
 from .faa_airports import FaaAirports
 from .grid_operators import GridOperators
 from .ea_floods import EaFloods
+from .fcdo_travel_advice import FcdoTravelAdvice
 from .fsa_alerts import FsaAlerts
 from .met_office_warnings import MetOfficeWarnings
 from .mil_air import MilAir
@@ -57,7 +58,7 @@ REGISTRY: dict[str, type[Source]] = {
         # the Water panel reads in this order; river_stages comes before usgs_gauges, which leaves out gauges it already shows
         WpcRainfallOutlook, RiverStages, UsgsGauges, Drought,
         # Great Britain
-        MetOfficeWarnings, EaFloods, TflStatus, UkGrid, UkThreatLevel, UkhsaRespiratory, FsaAlerts,
+        MetOfficeWarnings, EaFloods, TflStatus, UkGrid, UkThreatLevel, UkhsaRespiratory, FsaAlerts, FcdoTravelAdvice,
     )
 }
 

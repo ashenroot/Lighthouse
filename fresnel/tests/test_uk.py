@@ -43,6 +43,21 @@ def tfl(request):
     return [{"displayName": "A40", "statusSeverity": "Good"}, {"displayName": "A406 North Circular", "statusSeverity": "Serious"}]
 
 
+def travel(country, changed, alert=(), change="Updated entry requirements."):
+    return {"title": f"{country} travel advice", "public_updated_at": f"{changed}T10:00:00+00:00",
+            "details": {"alert_status": list(alert), "change_description": change, "country": {"name": country}}}
+
+
+def gov_uk(request):
+    path = request.url.path
+    if "/foreign-travel-advice/" in path:
+        slug = path.rsplit("/", 1)[-1]
+        if slug not in ("kenya", "usa"):
+            return httpx.Response(404, json={"error": "not found"})
+        return travel("Kenya", "2026-10-13", ["avoid_all_travel_to_parts"]) if slug == "kenya" else travel("USA", "2026-08-01")
+    return threat_body()
+
+
 def uk_feeds(**over):
     syswarn = [
         {"warningType": "SO-SO TRADES", "publishTime": "2026-10-14T11:00:00Z", "warningText": "routine"},
@@ -64,7 +79,7 @@ def uk_feeds(**over):
         "data.elexon.co.uk": {"data": syswarn},
         "/intensity": {"data": [{"intensity": {"forecast": 59, "actual": 65, "index": "low"}}]},
         "/generation": {"data": {"generationmix": [{"fuel": "wind", "perc": 65.6}, {"fuel": "gas", "perc": 15.6}]}},
-        "www.gov.uk": threat_body(),
+        "www.gov.uk": gov_uk,
         "api.tfl.gov.uk": tfl,
         "api.ukhsa-dashboard.data.gov.uk": ukhsa,
         "data.food.gov.uk": {"items": [
@@ -208,3 +223,25 @@ async def test_london_transport_quiet_day_and_roads_switch(uk_config, clock):
     uk_config.sources["tfl_status"] = SourceCfg(params={"roads": False})
     env = await fetch(uk_config, clock, "tfl_status")
     assert env["summary"] == "2 of 4 lines disrupted" and env["data"]["roads"] == []
+
+
+@pytest.mark.asyncio
+async def test_travel_advice_flags_a_recent_change_and_a_countrywide_warning(uk_config, clock):
+    uk_config.sources["fcdo_travel_advice"] = SourceCfg(params={"countries": ["kenya", "usa"]})
+    env = await fetch(uk_config, clock, "fcdo_travel_advice")
+    kenya, usa = env["data"]["countries"]
+    assert env["status"] == "active" and env["summary"] == "Kenya: advice updated"
+    assert kenya["recent"] and kenya["warnings"] == ["Advises against all travel to parts"] and not kenya["countrywide"] and not usa["recent"]
+    uk_config.sources["fcdo_travel_advice"] = SourceCfg(params={"countries": ["usa"]})
+    env = await fetch(uk_config, clock, "fcdo_travel_advice")
+    assert env["status"] == "nominal" and env["summary"] == "No recent changes for 1 country"
+    gov = {"www.gov.uk": lambda r: travel("USA", "2026-08-01", ["avoid_all_but_essential_travel"])}
+    env = await fetch(uk_config, clock, "fcdo_travel_advice", **gov)
+    assert env["status"] == "active" and env["summary"] == "USA: advises against all but essential travel"
+
+
+@pytest.mark.asyncio
+async def test_travel_advice_for_an_unknown_country_fails_visibly(uk_config, clock):
+    uk_config.sources["fcdo_travel_advice"] = SourceCfg(params={"countries": ["kenya", "atlantis"]})
+    env = await fetch(uk_config, clock, "fcdo_travel_advice")
+    assert env["status"] == "unknown" and env["fetch"]["error"] == "no FCDO travel advice named atlantis"

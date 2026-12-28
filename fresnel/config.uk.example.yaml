@@ -28,6 +28,9 @@ sources:
   uk_grid: {}
   ukhsa_respiratory: {}
   fsa_alerts: {}
+  fcdo_travel_advice:           # Foreign Office advice for the countries someone travels to: the last part of each gov.uk/foreign-travel-advice/<country> address
+    params:
+      countries: [usa, kenya, france, spain, italy]
 
   # These work anywhere.
   adsb_airspace: {}           # the window is centred on location

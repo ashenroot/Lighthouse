@@ -699,6 +699,15 @@ Influenza and RSV hospital admission rates (per 100,000, weekly) and the COVID-1
 | `active_at` | Influenza 10, RSV 10, COVID-19 15 | The level, in the unit shown, at which that illness turns the panel active. These are my starting points, not UKHSA thresholds. |
 | `weeks` | `8` | Weeks in the trend. |
 
+### `fcdo_travel_advice` — Travel advice (panel: Travel advice)
+
+Foreign, Commonwealth & Development Office travel advice for the countries you list, from the GOV.UK content API. Default interval 1 hour. No key. Each row shows the country, the FCDO's warning for it (such as "Advises against all but essential travel to parts") and when and how the advice last changed. Goes **active** when a country has a whole-country warning (advise against all travel, or all but essential travel), or when a country's advice changed within `active_days`. Warnings that cover only parts of a country, such as Kenya's border areas, are shown but do not turn the panel active by themselves. It runs only when listed under `sources` with at least one country, and an unknown country name fails visibly.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `countries` | none | The last part of each country's address, for example `kenya`, `usa`, `france` (gov.uk/foreign-travel-advice/france). |
+| `active_days` | `3` | A change in the advice within this many days turns the panel active. |
+
 ### `fsa_alerts` — Food alerts (panel: Recalls)
 
 Food Standards Agency allergy alerts, product recalls and food alerts for action. Default interval 30 minutes. Allergy alerts and recalls are routine, so only a "food alert for action" turns the panel active, for `active_days` after it is issued or updated.
