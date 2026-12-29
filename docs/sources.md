@@ -749,6 +749,14 @@ The forecast for your `location` from MET Norway's Locationforecast: temperature
 
 NVE's Varsom warning service. `avalanche_regions` lists Varsom avalanche regions (3011 Tromsø, 3010 Lyngen, 3009 Nord-Troms, 3012 Sør-Troms, 3006 Finnmarkskysten, 3007 Vest-Finnmark); each row shows today's and tomorrow's danger on the 1 to 5 scale. `counties` lists county numbers for flood and landslide warnings, which are shown from yellow upward. **Active** at avalanche danger 3 (considerable) or flood and landslide level 3 (orange) or higher (`active_avalanche`, `active_level`). The three NVE interfaces are versioned; if NVE retires a version the source goes grey with a plain error, never an empty "all clear". Default interval 30 minutes.
 
+### `avinor_flights` — Cancelled and delayed flights (panel: Airports & weather)
+
+Avinor's open flight data feed (`asrv.avinor.no`, no key) for the airports in `airports`, given as three-letter codes (TOS Tromsø, BDU Bardufoss, EVE Evenes, ALF Alta, KKN Kirkenes, BOO Bodø). It checks flights from `hours_back` hours ago to `hours_ahead` hours ahead, and lists cancellations and delays of `delay_minutes` or more, since about half of all flights carry a small revised time. **Active** when one airport has `active_cancelled` cancellations. Avinor asks to be contacted before heavy use, so the default interval is 5 minutes, one small request per airport. The panel carries the credit "Flight data from Avinor". **Off until listed** and Norway only.
+
+### `entur_disruptions` — Ferry, bus and train notices (panel: Transit & roads)
+
+Disruption notices from Entur's national situation feed, for the Entur codespaces in `datasets` (TRO Troms, FIN Finnmark, NOR Nordland). Notices that have ended or start more than `upcoming_hours` ahead are left out, and the text is shown in Norwegian as published. **Active** while a notice of severity `active_severity` (severe or verySevere) is in force. Entur requires every client to identify itself, so the relay sends `ET-Client-Name: ashenroot-lighthouse`. The data is open under NLOD. Default interval 10 minutes. **Off until listed** and Norway only.
+
 ## When a feed blocks your server
 
 Some publishers sit behind a content network that refuses addresses belonging to hosting providers. The source then shows **`HTTP 403`** in `/v1/health` and its panel row says unknown. Confirm it with:

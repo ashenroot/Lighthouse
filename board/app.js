@@ -185,6 +185,23 @@
       if (d.checked_flood && !d.flood.length && !d.landslide.length) rows.push(row("Flood and landslide", "No warnings", { url: e.source_url, tone: "ok" }));
       return rows.concat(hazard("Flood", d.flood), hazard("Landslide", d.landslide));
     },
+    avinor_flights(e, d) {
+      const hm = (m) => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`;
+      const rows = [];
+      for (const a of d.airports) {
+        const hot = a.cancelled_count >= 4;
+        if (a.cancelled_count) rows.push(row(`${a.airport} · cancelled`, clip(a.cancelled.map((f) => `${f.flight} ${f.dir === "A" ? "from" : "to"} ${f.other}`).join(", "), 90) + (a.cancelled_count > a.cancelled.length ? ` · ${a.cancelled_count} in all` : ""), { url: e.source_url, tone: hot ? "active" : null, stack: true }));
+        if (a.delayed_count) rows.push(row(`${a.airport} · delayed`, clip(a.delayed.map((f) => `${f.flight} ${hm(f.minutes)}`).join(", "), 90), { url: e.source_url, stack: true }));
+      }
+      if (!rows.length) rows.push(row("Flights", `No cancellations or delays over ${d.delay_minutes} min · ${d.airports.map((a) => a.airport).join(", ")}`, { url: e.source_url, tone: "ok" }));
+      return rows.concat([row("Source", "Flight data from Avinor", { url: e.source_url })]);
+    },
+    entur_disruptions(e, d) {
+      if (!d.notices.length) return [row("Ferries and buses", e.summary, { url: e.source_url, tone: "ok" })];
+      const one = (n) => row(clip(n.summary, 60), clip(n.text, 110) + (n.until ? ` · until ${n.until.slice(5, 10)}` : ""), { url: e.source_url, stack: true, tone: n.now && (n.severity === "severe" || n.severity === "verySevere") ? "active" : null });
+      return quietFold("entur_disruptions", "Other notices", "notices", d.notices, (n) => n.now && (n.severity === "severe" || n.severity === "verySevere"), one)
+        .concat(d.total > d.notices.length ? [row("More", `${d.total - d.notices.length} further notices at Entur`, { url: e.source_url })] : []);
+    },
     ea_floods(e, d) {
       if (!d.items.length) return [row("Flood warnings", "None in England", { url: e.source_url, tone: "ok" })];
       return d.items.slice(0, 6).map((i) =>

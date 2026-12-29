@@ -157,3 +157,87 @@ def test_the_example_config_validates_and_names_only_known_sources():
     c = Config.model_validate(yaml.safe_load((Path(__file__).parents[1] / "config.no.example.yaml").read_text(encoding="utf-8")))
     assert c.location.country == "NO" and set(c.sources) <= set(REGISTRY) and {"met_no_warnings", "nve_varsom", "mil_air"} <= set(c.sources)
     assert c.board.name == "Fyr" and c.board.brief_title == "Keeper's Log"  # the board stays in English
+
+
+AVINOR = """<?xml version="1.0" encoding="ISO-8859-1"?>
+<airport name="TOS"><flights lastUpdate="2026-12-29T11:00:00Z">
+{rows}</flights></airport>"""
+
+
+def flight(fid, status, new=None, sched="2026-12-29T12:00:00Z", dir="D", other="OSL"):
+    t = f' time="{new}"' if new else ""
+    return (f"<flight uniqueID='1'><airline>X</airline><flight_id>{fid}</flight_id><dom_int>D</dom_int><schedule_time>{sched}</schedule_time>"
+            f"<arr_dep>{dir}</arr_dep><airport>{other}</airport><status code=\"{status}\"{t}/></flight>\n")
+
+
+def avinor(*rows):
+    return AVINOR.format(rows="".join(rows)).encode("iso-8859-1")
+
+
+async def run_feed(tmp_path, clock, sid, params, hosts):
+    cfg = config(tmp_path / f"run{next(_runs)}", **{sid: {"params": params}})
+    import httpx
+    wrap = {h: (httpx.Response(200, content=v) if isinstance(v, bytes) else v) for h, v in hosts.items()}
+    wrap = {h: (lambda req, v=v: v(req) if callable(v) and not isinstance(v, httpx.Response) else v) for h, v in wrap.items()}
+    r = Relay(cfg, client=make_client(data=wrap), now=clock)
+    await r.refresh(sid)
+    return r.envelope(sid)
+
+
+@pytest.mark.asyncio
+async def test_avinor_lists_cancellations_and_long_delays_only(tmp_path, clock):
+    body = avinor(flight("WF1", "C"), flight("WF2", "E", "2026-12-29T13:30:00Z"), flight("WF3", "E", "2026-12-29T12:10:00Z"), flight("SK4", "D", "2026-12-29T12:00:00Z"))
+    env = await run_feed(tmp_path, clock, "avinor_flights", {"airports": ["tos"]}, {"asrv.avinor.no": body})
+    d = env["data"]["airports"][0]
+    assert d["flights"] == 4 and [f["flight"] for f in d["cancelled"]] == ["WF1"] and [(f["flight"], f["minutes"]) for f in d["delayed"]] == [("WF2", 90)]
+    assert env["status"] == "nominal" and env["summary"] == "1 cancelled, 1 delayed over 60 min at TOS"
+
+
+@pytest.mark.asyncio
+async def test_avinor_goes_active_at_four_cancellations_and_rejects_bad_input(tmp_path, clock):
+    body = avinor(*[flight(f"WF{i}", "C") for i in range(4)])
+    env = await run_feed(tmp_path, clock, "avinor_flights", {"airports": ["TOS"]}, {"asrv.avinor.no": body})
+    assert env["status"] == "active"
+    env = await run_feed(tmp_path, clock, "avinor_flights", {"airports": ["TOS"]}, {"asrv.avinor.no": b"<html>nope</html>"})
+    assert env["status"] == "unknown" and "unexpected response" in env["fetch"]["error"]
+    env = await run_feed(tmp_path, clock, "avinor_flights", {"airports": ["TROMSO"]}, {"asrv.avinor.no": body})
+    assert env["status"] == "unknown"
+
+
+def httpx_ok(b):
+    import httpx
+    return httpx.Response(200, content=b)
+
+
+def sx(*items):
+    return ('<Siri xmlns="http://www.siri.org.uk/siri"><ServiceDelivery><SituationExchangeDelivery><Situations>'
+            + "".join(items) + "</Situations></SituationExchangeDelivery></ServiceDelivery></Siri>").encode()
+
+
+def notice(num, sev, start="2026-09-01T00:00:00+02:00", end=None, progress="open", summary="Innstilt.", text="Grunnet vær."):
+    e = f"<EndTime>{end}</EndTime>" if end else ""
+    return (f"<PtSituationElement><SituationNumber>{num}</SituationNumber><Progress>{progress}</Progress><Severity>{sev}</Severity>"
+            f"<ValidityPeriod><StartTime>{start}</StartTime>{e}</ValidityPeriod><Summary>{summary}</Summary><Description>{text}</Description></PtSituationElement>")
+
+
+@pytest.mark.asyncio
+async def test_entur_keeps_current_notices_and_flags_severe_ones(tmp_path, clock):
+    body = sx(notice("A", "verySevere"), notice("B", "normal"), notice("C", "severe", end="2026-09-01T00:00:00+02:00"),
+              notice("D", "severe", start="2027-02-01T00:00:00+01:00"), notice("E", "severe", progress="closed"))
+    env = await run_feed(tmp_path, clock, "entur_disruptions", {"datasets": ["TRO"]}, {"api.entur.io": body})
+    assert [n["id"] for n in env["data"]["notices"]] == ["A", "B"] and env["status"] == "active"
+    assert env["summary"] == "2 notices, 1 severe" and env["data"]["notices"][0]["summary"] == "Innstilt."
+
+
+@pytest.mark.asyncio
+async def test_entur_quiet_and_sends_client_name(tmp_path, clock):
+    seen = []
+
+    def feed(request):
+        seen.append(request.headers.get("ET-Client-Name"))
+        return httpx_ok(sx())
+
+    env = await run_feed(tmp_path, clock, "entur_disruptions", {"datasets": ["TRO"]}, {"api.entur.io": feed})
+    assert env["status"] == "nominal" and env["summary"] == "No disruption notices in force" and seen == ["ashenroot-lighthouse"]
+    env = await run_feed(tmp_path, clock, "entur_disruptions", {"datasets": ["TRO"]}, {"api.entur.io": b"<html/>"})
+    assert env["status"] == "unknown"

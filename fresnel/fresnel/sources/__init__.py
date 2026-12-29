@@ -26,6 +26,8 @@ from .fcdo_travel_advice import FcdoTravelAdvice
 from .fsa_alerts import FsaAlerts
 from .gdacs_hazards import GdacsHazards
 from .met_office_warnings import MetOfficeWarnings
+from .avinor_flights import AvinorFlights
+from .entur_disruptions import EnturDisruptions
 from .met_no_forecast import MetNoForecast
 from .met_no_warnings import MetNoWarnings
 from .mil_air import MilAir
@@ -64,7 +66,7 @@ REGISTRY: dict[str, type[Source]] = {
         # Great Britain
         MetOfficeWarnings, EaFloods, TflStatus, UkGrid, UkThreatLevel, UkhsaRespiratory, FsaAlerts, FcdoTravelAdvice,
         # Norway
-        MetNoWarnings, MetNoForecast, NveVarsom,
+        MetNoWarnings, MetNoForecast, NveVarsom, AvinorFlights, EnturDisruptions,
     )
 }
 

@@ -31,6 +31,12 @@ sources:
     params:
       avalanche_regions: [3011, 3010, 3009]
       counties: ["55"]
+  avinor_flights:              # cancelled and long-delayed flights (airports: TOS Tromsø, BDU Bardufoss, EVE Evenes, ALF Alta, KKN Kirkenes, BOO Bodø)
+    params:
+      airports: [TOS, BDU, EVE]
+  entur_disruptions:           # ferry, bus and train notices from Entur, in Norwegian as published (TRO Troms, FIN Finnmark, NOR Nordland)
+    params:
+      datasets: [TRO]
   gdacs_hazards:               # earthquakes, cyclones, floods, volcanoes, drought and wildfire worldwide; events in these countries show at any alert level
     params:
       watch_countries: [NOR, SWE, FIN, DNK, ISL, GBR, USA]
