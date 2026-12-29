@@ -233,6 +233,13 @@
         return row(i.illness, `${i.value} ${dir} ${i.unit} · week of ${i.date}` + (i.revisable ? " (may be revised)" : ""), { url: e.source_url, tone: i.active ? "active" : null });
       });
     },
+    fhi_respiratory(e, d) {
+      const wk = (w) => w.replace(/^(\d+)-w0?(\d+)$/, "week $2");
+      return d.illnesses.map((i) => {
+        const dir = i.value > i.previous ? "▲" : i.value < i.previous ? "▼" : "▬";
+        return row(i.illness, `${i.value}% ${dir} positive · ${wk(i.week)} · ${i.tests.toLocaleString()} tests`, { url: e.source_url, tone: i.active ? "active" : null });
+      }).concat([row("Source", "MSIS lab database and Reference Laboratory for Influenza, FHI", { url: e.source_url })]);
+    },
     gdacs_hazards(e, d) {
       if (!d.events.length) return [row("Global hazards", e.summary, { url: e.source_url, tone: "ok" })];
       const one = (x) => {

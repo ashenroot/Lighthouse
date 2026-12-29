@@ -274,3 +274,52 @@ async def test_arva_quiet_and_failure_is_unknown_not_clear(tmp_path, clock):
     assert env["status"] == "nominal" and env["summary"] == "No current outages · 1 planned"
     env = await run_feed(tmp_path, clock, "arva_outages", {"municipalities": ["TROMSØ"]}, {"arcgis.tromskraft.no": lambda r: {"error": {"code": 500}}})
     assert env["status"] == "unknown"
+
+
+def fhi_feed(weeks, rates, tests=1000, swap=False):
+    """A mock of FHI's open API: the query template and a JSON-stat answer. `swap` flips the dimension order the data comes back in."""
+    mids = ["Detections", "Tests", "pos_rate"]
+
+    def handler(request):
+        import httpx
+        if request.url.path.endswith("/query"):
+            return httpx.Response(200, json={"dimensions": [
+                {"code": "dateusedforstatistics", "filter": "item", "values": ["2026-w01"] + weeks}, {"code": "aldersgruppe", "filter": "item", "values": ["Alle", "0-4 år"]},
+                *([{"code": "influenzatypeandsubtype", "filter": "item", "values": ["A+B", "A"]}] if "/724/" in request.url.path else []),
+                *([{"code": "rsvtype", "filter": "item", "values": ["A+B", "A"]}] if "/729/" in request.url.path else []), {"code": "surveillancetype", "filter": "item", "values": ["NONSTL", "STL"]}, {"code": "MEASURE_TYPE", "filter": "item", "values": mids}]})
+        body = request.read().decode()
+        assert "NONSTL" in body and '"Alle"' in body and "2026-w01" not in body
+        ids = ["MEASURE_TYPE", "dateusedforstatistics"] if swap else ["dateusedforstatistics", "MEASURE_TYPE"]
+        cats = {"dateusedforstatistics": weeks, "MEASURE_TYPE": mids}
+        value = []
+        for a in (cats[ids[0]]):
+            for b in (cats[ids[1]]):
+                wk, m = (b, a) if swap else (a, b)
+                value.append({"Detections": 50, "Tests": tests, "pos_rate": rates[weeks.index(wk)]}[m])
+        dims = {k: {"category": {"index": cats.get(k) or ["x"], "label": {}}} for k in ids}
+        for k in ("aldersgruppe", "surveillancetype", "influenzatypeandsubtype", "rsvtype"):
+            if k in body:
+                dims[k] = {"category": {"index": {"Alle": 0} if k == "aldersgruppe" else {"NONSTL": 0} if k == "surveillancetype" else {"A+B": 0}}}
+        extra = [k for k in dims if k not in ids]
+        order = extra + ids
+        return httpx.Response(200, json={"id": order, "size": [1] * len(extra) + [len(cats[ids[0]]), len(cats[ids[1]])], "dimension": dims, "value": value})
+    return handler
+
+
+@pytest.mark.asyncio
+async def test_fhi_respiratory_reads_the_latest_week_whatever_the_dimension_order(tmp_path, clock):
+    weeks = ["2026-w47", "2026-w48", "2026-w49", "2026-w50"]
+    for swap in (False, True):
+        env = await run_feed(tmp_path, clock, "fhi_respiratory", {"weeks": 4}, {"statistikk-data.fhi.no": fhi_feed(weeks, [4.0, 8.0, 12.5, 11.0], swap=swap)})
+        flu = env["data"]["illnesses"][0]
+        assert (flu["illness"], flu["week"], flu["value"], flu["previous"], flu["trend"]) == ("Influenza", "2026-w50", 11.0, 12.5, [4.0, 8.0, 12.5, 11.0])
+        assert env["status"] == "active" and "Influenza 11%" in env["summary"]  # 11 is over the 10 starting point
+
+
+@pytest.mark.asyncio
+async def test_fhi_respiratory_quiet_and_fails_visibly(tmp_path, clock):
+    weeks = ["2026-w49", "2026-w50"]
+    env = await run_feed(tmp_path, clock, "fhi_respiratory", {"weeks": 2}, {"statistikk-data.fhi.no": fhi_feed(weeks, [1.0, 2.0])})
+    assert env["status"] == "nominal"
+    env = await run_feed(tmp_path, clock, "fhi_respiratory", {"weeks": 2}, {"statistikk-data.fhi.no": lambda r: {"oops": 1}})
+    assert env["status"] == "unknown"

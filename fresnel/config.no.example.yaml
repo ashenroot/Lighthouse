@@ -37,6 +37,7 @@ sources:
   entur_disruptions:           # ferry, bus and train notices from Entur, in Norwegian as published (TRO Troms, FIN Finnmark, NOR Nordland)
     params:
       datasets: [TRO]
+  fhi_respiratory: {}          # weekly share of lab tests positive for influenza, RSV and COVID-19 (FHI); about two weeks behind
   arva_outages:                # power outages from Arva (Tromsø, Lyngen and nearby); names as Arva writes them
     params:
       municipalities: ["TROMSØ", "LYNGEN", "KÅFJORD", "BALSFJORD", "KARLSØY", "SKJERVØY", "STORFJORD"]

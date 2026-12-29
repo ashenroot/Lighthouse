@@ -761,6 +761,10 @@ Disruption notices from Entur's national situation feed, for the Entur codespace
 
 Current outages and planned shutdowns from Arva's public map layers (`arcgis.tromskraft.no`, no key). Arva publishes no terms, so the source polls gently every 10 minutes and shows unknown on a failure, never "no outages". Rows match on `municipalities` (names as Arva writes them, capitals, for example TROMSØ) or on `areas` (purchase area TROMS); list both because planned rows often carry no area. **Active** at `active_customers` customers or more in current outages. Texts are Norwegian as published. A start time in a current outage can lie in the future, so only the crew-by time is shown. `links` adds plain link rows for grid companies with no open feed, such as Vissi in Kåfjord. **Off until listed** and Norway only.
 
+### `fhi_respiratory` — Respiratory illness, Norway (panel: Health)
+
+The weekly share of laboratory tests that are positive for influenza, RSV and COVID-19, from the Norwegian Institute of Public Health's open statistics API (`statistikk-data.fhi.no`, no key, NLOD 2.0). The data comes from the MSIS laboratory database and FHI's influenza reference laboratory. FHI updates it on Thursdays and the latest week runs about two weeks behind, so each row names its week. `series` picks `NONSTL` (the default: samples from ordinary clinical care at every lab, thousands a week) or `STL` (the small sentinel series from GP clinics). `active_at` sets the percentage positive that turns the panel active for each illness; the defaults (influenza 10, RSV 10, COVID-19 15) are starting points of mine, not FHI thresholds. FHI asks to be credited, and the panel carries the credit. **Off until listed** and Norway only.
+
 ## When a feed blocks your server
 
 Some publishers sit behind a content network that refuses addresses belonging to hosting providers. The source then shows **`HTTP 403`** in `/v1/health` and its panel row says unknown. Confirm it with:
