@@ -8,9 +8,9 @@ location:
   lon: 18.96
 
 board:                         # what the board calls itself; leave this out to keep Lighthouse's own words
-  name: Fyr
-  tagline: "Følg med på himmelen. Pass på kysten."
-  brief_title: Fyrvokterens logg
+  name: Fyr                    # Norwegian for lighthouse
+  # tagline: "Følg med på himmelen. Pass på kysten."   # the Norwegian tagline, if you want the board's words in Norwegian
+  # brief_title: Fyrvokterens logg
 
 only_listed_sources: true      # run only the sources named below, none of the US feeds
 

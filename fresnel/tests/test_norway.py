@@ -156,4 +156,4 @@ def test_the_example_config_validates_and_names_only_known_sources():
     from fresnel.sources import REGISTRY
     c = Config.model_validate(yaml.safe_load((Path(__file__).parents[1] / "config.no.example.yaml").read_text(encoding="utf-8")))
     assert c.location.country == "NO" and set(c.sources) <= set(REGISTRY) and {"met_no_warnings", "nve_varsom", "mil_air"} <= set(c.sources)
-    assert c.board.brief_title == "Fyrvokterens logg"
+    assert c.board.name == "Fyr" and c.board.brief_title == "Keeper's Log"  # the board stays in English
