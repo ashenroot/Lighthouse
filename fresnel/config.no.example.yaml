@@ -56,6 +56,9 @@ sources:
       areas: ["TROMS"]
       links:                   # grid companies with no open feed
         - {name: "Vissi (Kåfjord)", url: "https://www.vissi.no/strombrudd/"}
+  grid_frequency: {}           # Nordic grid frequency (Statnett); active when the 5-minute mean leaves 50 +/- 0.10 Hz
+  spot_price:                  # electricity price; NO4 is Tromsø and the north, NO1 Oslo, NO2 Kristiansand, NO3 Trondheim, NO5 Bergen
+    params: {zone: NO4}
   chokepoints:                 # daily ship transits through sea chokepoints (IMF PortWatch); a sharp drop is a supply-chain signal
     params:
       names: [Oresund Strait, Dover Strait, Bosporus Strait, Kerch Strait, Suez Canal, Bab el-Mandeb Strait, Strait of Hormuz]

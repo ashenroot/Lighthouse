@@ -391,3 +391,72 @@ async def test_entur_only_matching_narrows_one_national_feed(tmp_path, clock):
     assert [n["id"] for n in env["data"]["notices"]] == ["A", "C"]
     env = await run_feed(tmp_path, clock, "entur_disruptions", {"datasets": ["NSB"]}, {"api.entur.io": body})
     assert len(env["data"]["notices"]) == 3
+
+
+def freq_body(clock, recent=50.0, older=50.0, age_min=0, n=3600):
+    end = clock.t - timedelta(minutes=age_min)
+    values = [older] * (n - 300) + [recent] * 300
+    return {"StartPointUTC": (end.timestamp() - n) * 1000, "EndPointUTC": end.timestamp() * 1000, "PeriodTickMs": 1000, "Measurements": values}
+
+
+@pytest.mark.asyncio
+async def test_grid_frequency_is_nominal_inside_the_band_and_active_outside_it(tmp_path, clock):
+    env = await run_feed(tmp_path, clock, "grid_frequency", {}, {"driftsdata.statnett.no": freq_body(clock, recent=49.95)})
+    assert env["status"] == "nominal" and env["data"]["mean"] == 49.95 and env["data"]["min"] == env["data"]["max"] == 49.95
+    env = await run_feed(tmp_path, clock, "grid_frequency", {}, {"driftsdata.statnett.no": freq_body(clock, recent=49.85, older=50.0)})
+    assert env["status"] == "active" and "outside the normal band" in env["summary"] and env["data"]["mean"] == 49.85
+
+
+@pytest.mark.asyncio
+async def test_grid_frequency_is_unknown_when_stale_empty_or_implausible(tmp_path, clock):
+    for body, why in ((freq_body(clock, age_min=30), "minutes old"), ({"EndPointUTC": clock.t.timestamp() * 1000, "Measurements": []}, "no readings"),
+                      (freq_body(clock, recent=0.0), "plausible"), ({"nope": 1}, "unexpected response")):
+        env = await run_feed(tmp_path, clock, "grid_frequency", {}, {"driftsdata.statnett.no": body})
+        assert env["status"] == "unknown" and why in env["fetch"]["error"]
+
+
+def price_rows(day, prices):
+    from datetime import datetime, timezone
+    base = datetime.fromisoformat(f"{day}T00:00:00+02:00")
+    return [{"NOK_per_kWh": p, "EUR_per_kWh": p / 10.6, "EXR": 10.6, "time_start": (base + timedelta(hours=i)).isoformat(),
+             "time_end": (base + timedelta(hours=i + 1)).isoformat()} for i, p in enumerate(prices)]
+
+
+def price_host(today, tomorrow=None):
+    import httpx
+
+    def handler(request):
+        path = request.url.path
+        if path.endswith("10-14_NO4.json"):
+            return httpx.Response(200, json=today) if today is not None else httpx.Response(404)
+        if path.endswith("10-15_NO4.json"):
+            return httpx.Response(200, json=tomorrow) if tomorrow is not None else httpx.Response(404)
+        return httpx.Response(404)
+    return {"www.hvakosterstrommen.no": handler}
+
+
+@pytest.mark.asyncio
+async def test_spot_price_reports_the_current_hour_and_the_days_range(tmp_path, clock):
+    prices = [0.30] * 14 + [0.45] + [0.30] * 9  # hour 14 local is 12:00Z, the current hour
+    env = await run_feed(tmp_path, clock, "spot_price", {}, price_host(price_rows("2026-10-14", prices)))
+    d = env["data"]
+    assert d["now"]["nok"] == 0.45 and d["now"]["start"].startswith("2026-10-14T14:00")
+    assert (d["today"]["min"], d["today"]["max"]) == (0.30, 0.45) and d["today"]["dearest"].startswith("2026-10-14T14:00") and d["tomorrow"] is None
+    assert env["status"] == "nominal" and env["summary"] == "NO4 0.45 NOK/kWh now · today 0.30 to 0.45"
+
+
+@pytest.mark.asyncio
+async def test_spot_price_adds_tomorrow_when_published_and_goes_active_at_the_threshold(tmp_path, clock):
+    today = price_rows("2026-10-14", [1.6] * 24)
+    env = await run_feed(tmp_path, clock, "spot_price", {}, price_host(today, price_rows("2026-10-15", [0.2] * 12 + [0.4] * 12)))
+    assert env["status"] == "active" and env["data"]["tomorrow"]["min"] == 0.2 and env["data"]["tomorrow"]["max"] == 0.4
+    env = await run_feed(tmp_path, clock, "spot_price", {"active_nok_per_kwh": 2.0}, price_host(today))
+    assert env["status"] == "nominal"
+
+
+@pytest.mark.asyncio
+async def test_spot_price_is_unknown_without_todays_prices_or_with_a_bad_zone(tmp_path, clock):
+    env = await run_feed(tmp_path, clock, "spot_price", {}, price_host(None))
+    assert env["status"] == "unknown" and "no prices published" in env["fetch"]["error"]
+    env = await run_feed(tmp_path, clock, "spot_price", {"zone": "SE3"}, price_host(price_rows("2026-10-14", [0.3] * 24)))
+    assert env["status"] == "unknown" and "NO1 to NO5" in env["fetch"]["error"]

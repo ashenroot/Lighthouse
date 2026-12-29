@@ -211,6 +211,18 @@
       if (planned.length) rows.push(fold("arva_outages", "Planned shutdowns", `${d.planned_total} planned`, planned));
       return rows.concat(d.links.map((l) => row(l.name, "Outage map", { url: l.url })));
     },
+    grid_frequency(e, d) {
+      const f = (x) => x.toFixed(2);
+      return [row("Nordic grid frequency", `${f(d.hz)} Hz · ${d.window_minutes} min mean ${f(d.mean)} (${f(d.min)} to ${f(d.max)})` + (e.status === "active" ? ` · outside 50 ± ${d.band_hz} Hz` : ""),
+        { url: e.source_url, tone: e.status === "active" ? "active" : "ok" })];
+    },
+    spot_price(e, d) {
+      const hh = (t) => t.slice(11, 16), k = (x) => x.toFixed(2);
+      const rows = [row(`Electricity · ${d.zone} now`, `${k(d.now.nok)} NOK/kWh`, { url: e.source_url, tone: e.status === "active" ? "active" : null }),
+        row("Electricity · today", `${k(d.today.min)} to ${k(d.today.max)} NOK/kWh · cheapest ${hh(d.today.cheapest)}, dearest ${hh(d.today.dearest)}`, { url: e.source_url })];
+      if (d.tomorrow) rows.push(row("Electricity · tomorrow", `${k(d.tomorrow.min)} to ${k(d.tomorrow.max)} NOK/kWh · cheapest ${hh(d.tomorrow.cheapest)}, dearest ${hh(d.tomorrow.dearest)}`, { url: e.source_url }));
+      return rows.concat([row("Source", "Strømpriser levert av Hva koster strømmen.no", { url: e.source_url })]);
+    },
     barentswatch_ais(e, d) {
       const mix = (a) => ["cargo", "tanker", "passenger", "fishing"].filter((k) => a[k]).map((k) => `${a[k]} ${k}`).join(" · ");
       return d.areas.map((a) => row(a.name, a.total ? `${a.total} vessels · ${a.under_way} under way` + (mix(a) ? " · " + mix(a) : "") : "No vessels reporting", { url: e.source_url, stack: true }))
