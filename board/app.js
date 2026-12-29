@@ -211,6 +211,11 @@
       if (planned.length) rows.push(fold("arva_outages", "Planned shutdowns", `${d.planned_total} planned`, planned));
       return rows.concat(d.links.map((l) => row(l.name, "Outage map", { url: l.url })));
     },
+    barentswatch_ais(e, d) {
+      const mix = (a) => ["cargo", "tanker", "passenger", "fishing"].filter((k) => a[k]).map((k) => `${a[k]} ${k}`).join(" · ");
+      return d.areas.map((a) => row(a.name, a.total ? `${a.total} vessels · ${a.under_way} under way` + (mix(a) ? " · " + mix(a) : "") : "No vessels reporting", { url: e.source_url, stack: true }))
+        .concat([row("Source", "Data levert av BarentsWatch", { url: e.source_url })]);
+    },
     ea_floods(e, d) {
       if (!d.items.length) return [row("Flood warnings", "None in England", { url: e.source_url, tone: "ok" })];
       return d.items.slice(0, 6).map((i) =>

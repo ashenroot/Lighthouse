@@ -323,3 +323,50 @@ async def test_fhi_respiratory_quiet_and_fails_visibly(tmp_path, clock):
     assert env["status"] == "nominal"
     env = await run_feed(tmp_path, clock, "fhi_respiratory", {"weeks": 2}, {"statistikk-data.fhi.no": lambda r: {"oops": 1}})
     assert env["status"] == "unknown"
+
+
+def ais_hosts(rows, seen=None, login_status=200):
+    import httpx
+
+    def login(request):
+        if seen is not None:
+            seen.append(("login", request.read().decode()))
+        return httpx.Response(login_status, json={"access_token": "tok123", "expires_in": 3600})
+
+    def latest(request):
+        if seen is not None:
+            seen.append(("latest", request.headers.get("authorization"), request.read().decode()))
+        return httpx.Response(200, json=rows)
+
+    return {"id.barentswatch.no": login, "live.ais.barentswatch.no": latest}
+
+
+AIS_PARAMS = {"client_id": "me@example.com:lighthouse-no", "areas": [{"name": "Tromsø", "lat": 69.9, "lon": 19.0, "radius_nm": 40}]}
+
+
+@pytest.mark.asyncio
+async def test_barentswatch_ais_counts_by_kind_and_logs_in_with_the_stored_secret(tmp_path, clock, monkeypatch):
+    monkeypatch.setenv("FRESNEL_KEY_BARENTSWATCH", "s3cret!value+x")
+    rows = [{"mmsi": 1, "shipType": 70, "speedOverGround": 9.1}, {"mmsi": 2, "shipType": 79, "speedOverGround": 0.1}, {"mmsi": 3, "shipType": 82, "speedOverGround": 6},
+            {"mmsi": 4, "shipType": 60, "speedOverGround": 12}, {"mmsi": 5, "shipType": 30, "speedOverGround": 3}, {"mmsi": 6, "shipType": None, "speedOverGround": None}]
+    seen = []
+    env = await run_feed(tmp_path, clock, "barentswatch_ais", AIS_PARAMS, ais_hosts(rows, seen))
+    a = env["data"]["areas"][0]
+    assert (a["total"], a["under_way"], a["cargo"], a["tanker"], a["passenger"], a["fishing"], a["other"]) == (6, 4, 2, 1, 1, 1, 1)
+    assert env["status"] == "nominal" and env["summary"].startswith("6 vessels in 1 area")
+    login, latest = seen
+    assert "client_secret=s3cret%21value%2Bx" in login[1] and "scope=ais" in login[1] and "me%40example.com%3Alighthouse-no" in login[1]
+    assert latest[1] == "Bearer tok123" and '"modelType":"Simple"' in latest[2].replace(" ", "") and '"since"' in latest[2]
+
+
+@pytest.mark.asyncio
+async def test_barentswatch_ais_needs_its_secret_and_reports_a_refused_login(tmp_path, clock, monkeypatch):
+    monkeypatch.delenv("FRESNEL_KEY_BARENTSWATCH", raising=False)
+    env = await run_feed(tmp_path, clock, "barentswatch_ais", AIS_PARAMS, ais_hosts([]))
+    assert env["status"] == "unknown" and env["needs_key"]["key"] == "barentswatch"
+    monkeypatch.setenv("FRESNEL_KEY_BARENTSWATCH", "wrong-secret-1")
+    env = await run_feed(tmp_path, clock, "barentswatch_ais", AIS_PARAMS, ais_hosts([], login_status=400))
+    assert env["status"] == "unknown" and "rejected the client id or secret" in env["fetch"]["error"]
+    bad = {**AIS_PARAMS, "areas": [{"name": "x", "lat": 1, "lon": 1, "radius_nm": 900}]}
+    env = await run_feed(tmp_path, clock, "barentswatch_ais", bad, ais_hosts([]))
+    assert env["status"] == "unknown"

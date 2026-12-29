@@ -19,15 +19,22 @@ class KeySpec:
     name: str
     label: str  # how the board and the messages name the provider
     signup_url: str
+    secret: bool = False  # a client secret: any printable characters, 8 to 200, since it goes in a form body and never in a URL
 
 
 KEYS = {
     "eia": KeySpec("eia", "EIA", "https://www.eia.gov/opendata/register.php"),
     "airnow": KeySpec("airnow", "AirNow", "https://docs.airnowapi.org/account/request/"),
+    "barentswatch": KeySpec("barentswatch", "BarentsWatch", "https://www.barentswatch.no/minside/", secret=True),
 }
 
 # A key goes into a URL query string, so only the characters real keys use are accepted.
 _VALID = re.compile(r"[A-Za-z0-9_.~-]{8,200}")
+_SECRET = re.compile(r"[!-~]{8,200}")
+
+
+def _valid(name: str) -> re.Pattern:
+    return _SECRET if name in KEYS and KEYS[name].secret else _VALID
 
 
 class KeyFormatError(ValueError):
@@ -51,25 +58,25 @@ def load_key(name: str, data_dir: str) -> str | None:
             value = key_path(name, data_dir).read_text(encoding="utf-8").strip()
         except OSError:
             return None
-    return value if _VALID.fullmatch(value) else None
+    return value if _valid(name).fullmatch(value) else None
 
 
 def key_origin(name: str, data_dir: str) -> str | None:
     """Where the usable key comes from: 'env', 'file', or None."""
-    if _VALID.fullmatch(os.environ.get(env_name(name), "").strip()):
+    if _valid(name).fullmatch(os.environ.get(env_name(name), "").strip()):
         return "env"
     return "file" if load_key(name, data_dir) else None
 
 
-def clean(value: str) -> str:
+def clean(value: str, name: str = "") -> str:
     value = value.strip()
-    if not _VALID.fullmatch(value):
+    if not _valid(name).fullmatch(value):
         raise KeyFormatError("that does not look like an API key (8 to 200 letters, digits, dashes or underscores, no spaces)")
     return value
 
 
 def save_key(name: str, value: str, data_dir: str) -> Path:
-    value = clean(value)
+    value = clean(value, name)
     path = key_path(name, data_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     os.chmod(path.parent, 0o700)

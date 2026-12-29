@@ -38,6 +38,13 @@ sources:
     params:
       datasets: [TRO]
   fhi_respiratory: {}          # weekly share of lab tests positive for influenza, RSV and COVID-19 (FHI); about two weeks behind
+  barentswatch_ais:            # ship traffic from the Coastal Administration's open AIS; needs a free BarentsWatch AIS client (secret: fresnel key set barentswatch)
+    params:
+      client_id: "you@example.com:lighthouse-no"
+      areas:
+        - {name: Tromsø approaches, lat: 69.9, lon: 19.0, radius_nm: 40}
+        - {name: Vestfjorden, lat: 68.0, lon: 14.5, radius_nm: 50}
+        - {name: Kirkenes and the Varanger coast, lat: 70.0, lon: 30.0, radius_nm: 80}
   arva_outages:                # power outages from Arva (Tromsø, Lyngen and nearby); names as Arva writes them
     params:
       municipalities: ["TROMSØ", "LYNGEN", "KÅFJORD", "BALSFJORD", "KARLSØY", "SKJERVØY", "STORFJORD"]
