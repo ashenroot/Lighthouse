@@ -213,8 +213,15 @@
     },
     grid_frequency(e, d) {
       const f = (x) => x.toFixed(2);
-      return [row("Nordic grid frequency", `${f(d.hz)} Hz · ${d.window_minutes} min mean ${f(d.mean)} (${f(d.min)} to ${f(d.max)})` + (e.status === "active" ? ` · outside 50 ± ${d.band_hz} Hz` : ""),
+      return [row(`${d.grid} grid frequency`, `${f(d.hz)} Hz · ${d.window_minutes} min mean ${f(d.mean)} (${f(d.min)} to ${f(d.max)})` + (e.status === "active" ? ` · outside 50 ± ${d.band_hz} Hz` : ""),
         { url: e.source_url, tone: e.status === "active" ? "active" : "ok" })];
+    },
+    uk_frequency(e, d) { return RENDER.grid_frequency(e, d); },
+    uk_power_price(e, d) {
+      const hm = (t) => t.slice(11, 16), p = (x) => `£${Math.round(x)}`;
+      return [row("Wholesale power · now", `${p(d.now.price)}/MWh`, { url: e.source_url, tone: e.status === "active" ? "active" : null }),
+        row("Wholesale power · today so far", `${p(d.today.min)} to ${p(d.today.max)}/MWh · cheapest ${hm(d.today.cheapest)}, dearest ${hm(d.today.dearest)} UTC`, { url: e.source_url }),
+        row("Source", "Contains BSC information that is available from Elexon at no charge and which is licensed under the Elexon Public Data Licence.", { url: e.source_url })];
     },
     spot_price(e, d) {
       const hh = (t) => t.slice(11, 16), k = (x) => x.toFixed(2);

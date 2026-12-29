@@ -26,6 +26,8 @@ sources:
       counties: [London]      # empty for all England
   tfl_status: {}              # London only: tube, Overground, Elizabeth line, DLR, and road disruption. Params: roads: false to leave roads out
   uk_grid: {}
+  uk_frequency: {}            # GB grid frequency (Elexon); active when the 5-minute mean leaves 50 +/- 0.20 Hz
+  uk_power_price: {}          # half-hourly wholesale price in GBP/MWh (Elexon); active at 250 or more
   ukhsa_respiratory: {}
   fsa_alerts: {}
   gdacs_hazards:                # earthquakes, cyclones, floods, volcanoes, drought and wildfire worldwide; events in these countries show at any alert level

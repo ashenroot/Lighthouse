@@ -17,6 +17,27 @@ PAGE = "https://driftsdata.statnett.no/"
 NOMINAL = 50.0
 
 
+def read_frequency(values: list[float], end: datetime, now: datetime, params: dict, grid: str, page: str, tick_seconds: int) -> Result:
+    """Judge a run of per-second or per-15-second readings: the latest, and the mean, low and high over the window.
+    Shared by every grid-frequency source; `grid` names the synchronous area in the data for the board."""
+    if not values:
+        raise SourceError("no readings returned")
+    age = (now - end).total_seconds() / 60
+    if age > int(params["max_age_minutes"]):
+        raise SourceError(f"latest reading is {round(age)} minutes old")
+    recent = values[-max(1, round(int(params["window_minutes"]) * 60 / tick_seconds)):]
+    if not all(45.0 <= v <= 55.0 for v in recent):
+        raise SourceError("readings outside any plausible range")
+    mean = fmean(recent)
+    band = float(params["band_hz"])
+    hot = abs(mean - NOMINAL) > band
+    minutes = int(params["window_minutes"])
+    data = {"grid": grid, "hz": round(values[-1], 3), "mean": round(mean, 3), "min": round(min(recent), 3), "max": round(max(recent), 3),
+            "window_minutes": minutes, "band_hz": band, "at": end.isoformat()}
+    return Result(data=data, source_url=page, status="active" if hot else "nominal",
+                  summary=f"{values[-1]:.2f} Hz, {minutes} min mean {mean:.2f}" + (" · outside the normal band" if hot else ""))
+
+
 class GridFrequency(Source):
     id = "grid_frequency"
     page = PAGE
@@ -32,7 +53,6 @@ class GridFrequency(Source):
     default_params = {"window_minutes": 5, "band_hz": 0.10, "max_age_minutes": 10}
 
     async def fetch(self) -> Result:
-        window = max(1, int(self.params["window_minutes"])) * 60
         now = self.ctx.now()
         resp = await self.ctx.client.get(API, params={"From": now.date().isoformat()})
         resp.raise_for_status()
@@ -42,18 +62,4 @@ class GridFrequency(Source):
             end = datetime.fromtimestamp(float(body["EndPointUTC"]) / 1000, tz=timezone.utc)
         except (ValueError, KeyError, TypeError, OSError):
             raise SourceError("unexpected response format") from None
-        if not values:
-            raise SourceError("no readings returned")
-        age = (now - end).total_seconds() / 60
-        if age > int(self.params["max_age_minutes"]):
-            raise SourceError(f"latest reading is {round(age)} minutes old")
-        recent = values[-window:]
-        if not all(45.0 <= v <= 55.0 for v in recent):
-            raise SourceError("readings outside any plausible range")
-        mean = fmean(recent)
-        band = float(self.params["band_hz"])
-        hot = abs(mean - NOMINAL) > band
-        data = {"hz": round(values[-1], 3), "mean": round(mean, 3), "min": round(min(recent), 3), "max": round(max(recent), 3),
-                "window_minutes": window // 60, "band_hz": band, "at": end.isoformat()}
-        return Result(data=data, source_url=PAGE, status="active" if hot else "nominal",
-                      summary=f"{values[-1]:.2f} Hz, {window // 60} min mean {mean:.2f}" + (" · outside the normal band" if hot else ""))
+        return read_frequency(values, end, now, self.params, "Nordic", PAGE, 1)

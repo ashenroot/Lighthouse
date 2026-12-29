@@ -39,6 +39,7 @@ from .mil_air import MilAir
 from .nve_varsom import NveVarsom
 from .tfl_status import TflStatus
 from .uk_grid import UkGrid
+from .uk_power import UkFrequency, UkPowerPrice
 from .uk_threat_level import UkThreatLevel
 from .ukhsa_respiratory import UkhsaRespiratory
 from .nerc_alerts import NercAlerts
@@ -69,7 +70,7 @@ REGISTRY: dict[str, type[Source]] = {
         # the Water panel reads in this order; river_stages comes before usgs_gauges, which leaves out gauges it already shows
         WpcRainfallOutlook, RiverStages, UsgsGauges, Drought,
         # Great Britain
-        MetOfficeWarnings, EaFloods, TflStatus, UkGrid, UkThreatLevel, UkhsaRespiratory, FsaAlerts, FcdoTravelAdvice,
+        MetOfficeWarnings, EaFloods, TflStatus, UkGrid, UkFrequency, UkPowerPrice, UkThreatLevel, UkhsaRespiratory, FsaAlerts, FcdoTravelAdvice,
         # Norway
         MetNoWarnings, MetNoForecast, NveVarsom, AvinorFlights, EnturDisruptions, ArvaOutages, FhiRespiratory, BarentswatchAis, GridFrequency, SpotPrice,
     )

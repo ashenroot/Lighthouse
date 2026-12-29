@@ -704,6 +704,14 @@ System warnings from Elexon's BMRS, the grid's carbon intensity and the generati
 | `alert_pattern` | see above | A regular expression matched against the warning type. |
 | `max_items` | `8` | Most warnings listed. |
 
+### `uk_frequency` — GB grid frequency (panel: Power grid)
+
+Great Britain's grid frequency from Elexon's Insights API (`data.elexon.co.uk`, no key), a reading every 15 seconds. The panel shows the latest reading and the mean, lowest and highest over the last `window_minutes` (5). **Active** when that mean is further than `band_hz` (0.20) from 50 Hz. GB frequency swings wider than the Nordic grid's, and the 49.8 to 50.2 Hz line is my reading of the operational limits, not an Elexon alert level. A reading older than `max_age_minutes` (10) is a failure and shows unknown. Default interval 5 minutes. **Off until listed** and Great Britain only.
+
+### `uk_power_price` — GB wholesale power price (panel: Power grid)
+
+The half-hourly market index price, the short-term wholesale price, from Elexon's Insights API (no key), in pounds per megawatt hour. The panel shows the latest half hour and today's range so far with the cheapest and dearest half hour (times in UTC). Only the APX series carries volume, so it is the one used. **Active** at `active_gbp_per_mwh` (250) or more; that is my starting point. A price older than `max_age_minutes` (120) is a failure and shows unknown. Elexon's data licence requires the credit the panel carries: "Contains BSC information that is available from Elexon at no charge and which is licensed under the Elexon Public Data Licence." Default interval 15 minutes. **Off until listed** and Great Britain only.
+
 ### `ukhsa_respiratory` — Respiratory illness, England (panel: Health)
 
 Influenza and RSV hospital admission rates (per 100,000, weekly) and the COVID-19 test positivity rate (7-day rolling, sampled weekly) for England, from the UKHSA data dashboard API, with the last eight weeks as a trend. Default interval 1 hour; tier fragile, because the dashboard API is new and its metric names may change. The latest weeks can be revised, and the panel says so. COVID-19 hospital admissions are not used because that series was last updated on 31 October when I checked.

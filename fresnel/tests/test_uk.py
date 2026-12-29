@@ -1,4 +1,6 @@
 """The Great Britain sources, and running a relay that is not in the US."""
+from datetime import timedelta
+
 import httpx
 import pytest
 
@@ -245,3 +247,62 @@ async def test_travel_advice_for_an_unknown_country_fails_visibly(uk_config, clo
     uk_config.sources["fcdo_travel_advice"] = SourceCfg(params={"countries": ["kenya", "atlantis"]})
     env = await fetch(uk_config, clock, "fcdo_travel_advice")
     assert env["status"] == "unknown" and env["fetch"]["error"] == "no FCDO travel advice named atlantis"
+
+
+async def run_power(tmp_path, clock, sid, params, body):
+    import httpx
+    cfg = Config.model_validate({"location": {"name": "London", "lat": 51.5, "lon": -0.1, "country": "GB"}, "server": {"data_dir": str(tmp_path / f"p{next(_runs)}")},
+                                 "only_listed_sources": True, "visitors": {"enabled": False}, "sources": {sid: {"params": params}}})
+    r = Relay(cfg, client=make_client(data={"data.elexon.co.uk": httpx.Response(200, json=body)}), now=clock)
+    await r.refresh(sid)
+    return r.envelope(sid)
+
+
+def freq_rows(clock, recent, older=50.0, age_min=0):
+    end = clock.t - timedelta(minutes=age_min)
+    return {"data": [{"measurementTime": (end - timedelta(seconds=15 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"), "frequency": recent if i < 20 else older} for i in range(80)]}
+
+
+@pytest.mark.asyncio
+async def test_uk_frequency_uses_a_wider_band_than_the_nordic_grid(tmp_path, clock):
+    env = await run_power(tmp_path, clock, "uk_frequency", {}, freq_rows(clock, 49.85))
+    assert env["status"] == "nominal" and env["data"]["grid"] == "GB" and env["data"]["mean"] == 49.85
+    env = await run_power(tmp_path, clock, "uk_frequency", {}, freq_rows(clock, 49.7))
+    assert env["status"] == "active" and "outside the normal band" in env["summary"]
+
+
+@pytest.mark.asyncio
+async def test_uk_frequency_is_unknown_when_stale_or_malformed(tmp_path, clock):
+    env = await run_power(tmp_path, clock, "uk_frequency", {}, freq_rows(clock, 50.0, age_min=40))
+    assert env["status"] == "unknown" and "minutes old" in env["fetch"]["error"]
+    env = await run_power(tmp_path, clock, "uk_frequency", {}, {"data": []})
+    assert env["status"] == "unknown" and "no readings" in env["fetch"]["error"]
+    env = await run_power(tmp_path, clock, "uk_frequency", {}, {"nope": 1})
+    assert env["status"] == "unknown" and "unexpected response" in env["fetch"]["error"]
+
+
+def mid_rows(clock, prices, age_min=15):
+    start = clock.t - timedelta(minutes=age_min) - timedelta(minutes=30 * (len(prices) - 1))
+    rows = []
+    for i, p in enumerate(prices):
+        t = (start + timedelta(minutes=30 * i)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        rows += [{"startTime": t, "dataProvider": "APXMIDP", "price": p, "volume": 1000.0}, {"startTime": t, "dataProvider": "N2EXMIDP", "price": 0.0, "volume": 0.0}]
+    return {"data": rows}
+
+
+@pytest.mark.asyncio
+async def test_uk_power_price_uses_the_apx_series_and_goes_active_at_the_threshold(tmp_path, clock):
+    env = await run_power(tmp_path, clock, "uk_power_price", {}, mid_rows(clock, [60.0, 100.4, 80.0]))
+    d = env["data"]
+    assert d["now"]["price"] == 80.0 and (d["today"]["min"], d["today"]["max"]) == (60.0, 100.4) and env["status"] == "nominal"
+    assert env["summary"] == "£80/MWh now · today so far £60 to £100"
+    env = await run_power(tmp_path, clock, "uk_power_price", {}, mid_rows(clock, [60.0, 300.0]))
+    assert env["status"] == "active"
+
+
+@pytest.mark.asyncio
+async def test_uk_power_price_is_unknown_when_stale_or_empty(tmp_path, clock):
+    env = await run_power(tmp_path, clock, "uk_power_price", {}, mid_rows(clock, [60.0], age_min=300))
+    assert env["status"] == "unknown" and "minutes old" in env["fetch"]["error"]
+    env = await run_power(tmp_path, clock, "uk_power_price", {}, {"data": []})
+    assert env["status"] == "unknown" and "no prices" in env["fetch"]["error"]
