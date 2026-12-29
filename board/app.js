@@ -183,11 +183,16 @@
       });
     },
     fcdo_travel_advice(e, d) {
-      return d.countries.map((c) => {
+      const hot = (c) => c.countrywide || c.recent;
+      const one = (c) => {
         const text = c.warnings.length ? c.warnings[0] : "No warnings";
         const note = c.recent && c.change ? ` · ${clip(c.change, 70)}` : ` · updated ${c.changed}`;
-        return row(c.country, text + note, { url: c.url, tone: c.countrywide || c.recent ? "active" : null });
-      });
+        return row(c.country, text + note, { url: c.url, tone: hot(c) ? "active" : null });
+      };
+      const shown = d.countries.filter(hot), rest = d.countries.filter((c) => !hot(c));
+      if (!rest.length) return shown.map(one);
+      const word = `${rest.length} ${rest.length === 1 ? "country" : "countries"}`;
+      return shown.map(one).concat([fold("fcdo_travel_advice", "Travel advice", `${word}${shown.length ? " more" : ""} · no changes`, rest.map(one))]);
     },
     fsa_alerts(e, d) {
       if (!d.alerts.length) return [row("Food alerts", e.summary, { url: e.source_url, tone: "ok" })];
