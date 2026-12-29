@@ -241,3 +241,36 @@ async def test_entur_quiet_and_sends_client_name(tmp_path, clock):
     assert env["status"] == "nominal" and env["summary"] == "No disruption notices in force" and seen == ["ashenroot-lighthouse"]
     env = await run_feed(tmp_path, clock, "entur_disruptions", {"datasets": ["TRO"]}, {"api.entur.io": b"<html/>"})
     assert env["status"] == "unknown"
+
+
+def arc(*rows):
+    return {"features": [{"attributes": r} for r in rows]}
+
+
+def outage(eid, muni, area, cust=0, start=1_790_000_000_000, end=1_899_000_000_000):
+    return {"EVENTID": eid, "STATE_TXT": "Pågående", "TYPE_TXT": "Driftsforstyrrelse", "STARTTIME": start, "TIMELIMIT": end, "MUNICIPAL_TXT": muni,
+            "PURCHAREA_TXT": area, "NUM_AB": cust, "CUSTOMER_WEB_TEXT": "Strømbruddet er  kjent."}
+
+
+def arva(current, planned):
+    return lambda req: arc(*current) if "Stromstans" in req.url.path else arc(*planned)
+
+
+@pytest.mark.asyncio
+async def test_arva_filters_by_municipality_or_area_and_goes_active_on_customers(tmp_path, clock):
+    cur = [outage(1, "TROMSØ", "TROMS", 150), outage(2, "BODØ", "NORDLAND", 900), outage(3, "LYNGEN", None, 5)]
+    plan = [outage(4, "TROMSØ", None), outage(5, "SENJA", "TROMS"), outage(6, "BODØ", "NORDLAND"), outage(7, "TROMSØ", None, end=1_000)]
+    p = {"municipalities": ["tromsø", "Lyngen"], "areas": ["TROMS"], "links": [{"name": "Vissi", "url": "https://www.vissi.no/strombrudd/"}, {"name": "bad", "url": "javascript:x"}]}
+    env = await run_feed(tmp_path, clock, "arva_outages", p, {"arcgis.tromskraft.no": arva(cur, plan)})
+    d = env["data"]
+    assert [o["id"] for o in d["current"]] == [1, 3] and d["current"][0]["text"] == "Strømbruddet er kjent."
+    assert [x["id"] for x in d["planned"]] == [4, 5] and [l["name"] for l in d["links"]] == ["Vissi"]  # the ended one and Bodø are dropped
+    assert env["status"] == "active" and env["summary"] == "2 outages, 155 customers"
+
+
+@pytest.mark.asyncio
+async def test_arva_quiet_and_failure_is_unknown_not_clear(tmp_path, clock):
+    env = await run_feed(tmp_path, clock, "arva_outages", {"municipalities": ["TROMSØ"]}, {"arcgis.tromskraft.no": arva([], [outage(4, "TROMSØ", None)])})
+    assert env["status"] == "nominal" and env["summary"] == "No current outages · 1 planned"
+    env = await run_feed(tmp_path, clock, "arva_outages", {"municipalities": ["TROMSØ"]}, {"arcgis.tromskraft.no": lambda r: {"error": {"code": 500}}})
+    assert env["status"] == "unknown"

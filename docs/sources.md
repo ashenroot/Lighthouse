@@ -757,6 +757,10 @@ Avinor's open flight data feed (`asrv.avinor.no`, no key) for the airports in `a
 
 Disruption notices from Entur's national situation feed, for the Entur codespaces in `datasets` (TRO Troms, FIN Finnmark, NOR Nordland). Notices that have ended or start more than `upcoming_hours` ahead are left out, and the text is shown in Norwegian as published. **Active** while a notice of severity `active_severity` (severe or verySevere) is in force. Entur requires every client to identify itself, so the relay sends `ET-Client-Name: ashenroot-lighthouse`. The data is open under NLOD. Default interval 10 minutes. **Off until listed** and Norway only.
 
+### `arva_outages` — Power outages (panel: Power grid)
+
+Current outages and planned shutdowns from Arva's public map layers (`arcgis.tromskraft.no`, no key). Arva publishes no terms, so the source polls gently every 10 minutes and shows unknown on a failure, never "no outages". Rows match on `municipalities` (names as Arva writes them, capitals, for example TROMSØ) or on `areas` (purchase area TROMS); list both because planned rows often carry no area. **Active** at `active_customers` customers or more in current outages. Texts are Norwegian as published. A start time in a current outage can lie in the future, so only the crew-by time is shown. `links` adds plain link rows for grid companies with no open feed, such as Vissi in Kåfjord. **Off until listed** and Norway only.
+
 ## When a feed blocks your server
 
 Some publishers sit behind a content network that refuses addresses belonging to hosting providers. The source then shows **`HTTP 403`** in `/v1/health` and its panel row says unknown. Confirm it with:

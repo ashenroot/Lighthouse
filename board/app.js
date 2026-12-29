@@ -202,6 +202,15 @@
       return quietFold("entur_disruptions", "Other notices", "notices", d.notices, (n) => n.now && (n.severity === "severe" || n.severity === "verySevere"), one)
         .concat(d.total > d.notices.length ? [row("More", `${d.total - d.notices.length} further notices at Entur`, { url: e.source_url })] : []);
     },
+    arva_outages(e, d) {
+      const day = (t) => t ? t.slice(5, 10) : "";
+      const rows = d.current.map((o) => row(`Outage · ${o.municipality}`, [o.type, o.customers ? `${o.customers} customers` : "", o.until ? `crew by ${day(o.until)}` : ""].filter(Boolean).join(" · ") + (o.text ? " · " + clip(o.text, 90) : ""),
+        { url: e.source_url, tone: "active", stack: true }));
+      if (!d.current.length) rows.push(row("Arva outages", "No current outages", { url: e.source_url, tone: "ok" }));
+      const planned = d.planned.map((p) => row(`Planned · ${p.municipality}`, `${day(p.from)} ${p.from.slice(11, 16)}–${p.until ? p.until.slice(11, 16) : "?"} UTC`, { url: e.source_url }));
+      if (planned.length) rows.push(fold("arva_outages", "Planned shutdowns", `${d.planned_total} planned`, planned));
+      return rows.concat(d.links.map((l) => row(l.name, "Outage map", { url: l.url })));
+    },
     ea_floods(e, d) {
       if (!d.items.length) return [row("Flood warnings", "None in England", { url: e.source_url, tone: "ok" })];
       return d.items.slice(0, 6).map((i) =>

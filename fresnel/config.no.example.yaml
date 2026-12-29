@@ -37,6 +37,12 @@ sources:
   entur_disruptions:           # ferry, bus and train notices from Entur, in Norwegian as published (TRO Troms, FIN Finnmark, NOR Nordland)
     params:
       datasets: [TRO]
+  arva_outages:                # power outages from Arva (Tromsø, Lyngen and nearby); names as Arva writes them
+    params:
+      municipalities: ["TROMSØ", "LYNGEN", "KÅFJORD", "BALSFJORD", "KARLSØY", "SKJERVØY", "STORFJORD"]
+      areas: ["TROMS"]
+      links:                   # grid companies with no open feed
+        - {name: "Vissi (Kåfjord)", url: "https://www.vissi.no/strombrudd/"}
   gdacs_hazards:               # earthquakes, cyclones, floods, volcanoes, drought and wildfire worldwide; events in these countries show at any alert level
     params:
       watch_countries: [NOR, SWE, FIN, DNK, ISL, GBR, USA]
