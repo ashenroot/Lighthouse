@@ -733,6 +733,22 @@ Food Standards Agency allergy alerts, product recalls and food alerts for action
 | `active_kinds` | `[FAFA]` | Alert types that turn the panel active: `FAFA` (for action), `PRIN` (product recall information), `AA` (allergy alert). |
 | `max_items` | `15` | Most alerts listed. |
 
+## Norway
+
+These sources are off in a US install until you list them under `sources`. A relay for Norway is described in [Running outside the US](configuration.md#running-outside-the-us), with [`config.no.example.yaml`](../fresnel/config.no.example.yaml) as its starting point. None needs a key. MET Norway's data is licensed under the Norwegian Licence for Open Government Data (NLOD) 2.0 and Creative Commons BY 4.0 and asks that you credit MET Norway, which the panel's source lines do. MET Norway also requires an identifying User-Agent with a contact address (generic ones are rate-limited or blocked); the relay sends the one in `http.user_agent`, so set it. Check NVE's terms on varsom.no before showing the board publicly.
+
+### `met_no_warnings` — Weather warnings (panel: Local)
+
+Weather warnings from MET Norway's MetAlerts feed, in English. Land warnings are kept for the counties you list under `counties` (Norway's county numbers: 55 Troms, 56 Finnmark, 18 Nordland, 03 Oslo, 46 Vestland; empty for the whole country). Sea warnings carry no county, so they appear only for coastal areas named in `marine_areas` (a piece of the area's name, matched without regard to case). Test messages are ignored. **Active** when a warning reaches `active_min_colour` (default orange), or has no readable level. Default interval 10 minutes.
+
+### `met_no_forecast` — Forecast (panel: Local)
+
+The forecast for your `location` from MET Norway's Locationforecast: temperature and wind now, then the range, peak wind and rain for the next 24 hours and the 24 hours after. It works for any place in the world, so another country's board can use it too. It informs and never turns the panel active; the warnings do that. Default interval 30 minutes.
+
+### `nve_varsom` — Avalanche, flood and landslide (panel: Local)
+
+NVE's Varsom warning service. `avalanche_regions` lists Varsom avalanche regions (3011 Tromsø, 3010 Lyngen, 3009 Nord-Troms, 3012 Sør-Troms, 3006 Finnmarkskysten, 3007 Vest-Finnmark); each row shows today's and tomorrow's danger on the 1 to 5 scale. `counties` lists county numbers for flood and landslide warnings, which are shown from yellow upward. **Active** at avalanche danger 3 (considerable) or flood and landslide level 3 (orange) or higher (`active_avalanche`, `active_level`). The three NVE interfaces are versioned; if NVE retires a version the source goes grey with a plain error, never an empty "all clear". Default interval 30 minutes.
+
 ## When a feed blocks your server
 
 Some publishers sit behind a content network that refuses addresses belonging to hosting providers. The source then shows **`HTTP 403`** in `/v1/health` and its panel row says unknown. Confirm it with:

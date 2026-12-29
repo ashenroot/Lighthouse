@@ -26,7 +26,10 @@ from .fcdo_travel_advice import FcdoTravelAdvice
 from .fsa_alerts import FsaAlerts
 from .gdacs_hazards import GdacsHazards
 from .met_office_warnings import MetOfficeWarnings
+from .met_no_forecast import MetNoForecast
+from .met_no_warnings import MetNoWarnings
 from .mil_air import MilAir
+from .nve_varsom import NveVarsom
 from .tfl_status import TflStatus
 from .uk_grid import UkGrid
 from .uk_threat_level import UkThreatLevel
@@ -60,6 +63,8 @@ REGISTRY: dict[str, type[Source]] = {
         WpcRainfallOutlook, RiverStages, UsgsGauges, Drought,
         # Great Britain
         MetOfficeWarnings, EaFloods, TflStatus, UkGrid, UkThreatLevel, UkhsaRespiratory, FsaAlerts, FcdoTravelAdvice,
+        # Norway
+        MetNoWarnings, MetNoForecast, NveVarsom,
     )
 }
 

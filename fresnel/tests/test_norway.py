@@ -1,0 +1,159 @@
+"""The Norway sources: MET Norway warnings and forecast, NVE Varsom."""
+from datetime import timedelta
+
+import pytest
+
+from conftest import make_client
+from fresnel.config import Config
+from fresnel.relay import Relay
+
+
+def alert(aid, level, event="snow", county=(), domain="land", area="Troms", status="Actual"):
+    return {"type": "Feature", "when": {"interval": ["2026-12-31T09:00:00+00:00", "2027-01-01T01:00:00+00:00"]},
+            "properties": {"id": aid, "awareness_level": level, "eventAwarenessName": event.title(), "event": event, "county": list(county),
+                           "geographicDomain": domain, "area": area, "status": status, "description": "Heavy  snow\nexpected.", "instruction": "Drive carefully.",
+                           "eventEndingTime": "2027-01-01T01:00:00+00:00", "web": "\n  https://www.met.no/x\n"}}
+
+
+def metalerts(*features):
+    return {"lang": "en", "type": "FeatureCollection", "features": list(features)}
+
+
+def timeseries(n=60):
+    rows = []
+    for i in range(n):
+        h = (12 + i) % 24
+        day = 29 + (12 + i) // 24
+        t = f"2026-12-{day:02d}T{h:02d}:00:00Z" if day <= 31 else f"2027-01-{day - 31:02d}T{h:02d}:00:00Z"
+        rows.append({"time": t, "data": {"instant": {"details": {"air_temperature": -4.0 + (i % 12) * 0.5, "wind_speed": 3.0 + (i % 5), "wind_from_direction": 200.0}},
+                                       "next_1_hours": {"summary": {"symbol_code": "lightsnow_day"}, "details": {"precipitation_amount": 0.2}}}})
+    return {"type": "Feature", "properties": {"meta": {"updated_at": "2026-12-29T11:35:14Z"}, "timeseries": rows}}
+
+
+def avalanche(levels):
+    from conftest import NOW
+    today, tomorrow = NOW.date().isoformat(), (NOW.date() + timedelta(days=1)).isoformat()
+    return [{"Id": rid, "Name": name, "TypeId": 20, "AvalancheWarningList": [
+        {"RegionId": rid, "ValidFrom": f"{today}T00:00:00", "DangerLevel": str(a)}, {"RegionId": rid, "ValidFrom": f"{tomorrow}T00:00:00", "DangerLevel": str(b)}]}
+        for rid, name, a, b in levels]
+
+
+def county_rows(levels):
+    return [{"ActivityLevel": str(lv), "MunicipalityCsvString": code, "MunicipalityList": [{"Id": code, "Name": name}],
+             "ValidFrom": "2026-12-29T07:00:00", "ValidTo": "2026-12-30T06:59:59"} for code, name, lv in levels]
+
+
+def feeds(alerts=None, flood=None, slide=None, av=None):
+    alerts = alerts if alerts is not None else metalerts(
+        alert("a1", "3; orange; Severe", "gale", county=["55"], area="Troms"),
+        alert("a2", "2; yellow; Moderate", "snow", county=["56"], area="Finnmark"),
+        alert("a3", "4; red; Extreme", "rain", county=["46"], area="Vestland"),
+        alert("a4", "3; orange; Severe", "icing", domain="marine", area="Vestfjorden"),
+        alert("a5", "3; orange; Severe", "test", county=["55"], status="Test"))
+    av = av if av is not None else avalanche([(3011, "Tromsø", 2, 3), (3010, "Lyngen", 2, 2), (3009, "Nord-Troms", 0, 0)])
+    flood = flood if flood is not None else county_rows([("5501", "Tromsø", 1), ("5546", "Kåfjord", 2)])
+    slide = slide if slide is not None else county_rows([("5501", "Tromsø", 1)])
+
+    def met(request):
+        return alerts if "metalerts" in request.url.path else timeseries()
+
+    def nve(request):
+        path = request.url.path
+        return av if "/avalanche/" in path else flood if "/flood/" in path else slide
+
+    return {"api.met.no": met, "api01.nve.no": nve}
+
+
+def config(tmp_path, **sources):
+    return Config.model_validate({
+        "location": {"name": "Tromsø", "lat": 69.65, "lon": 18.96, "country": "NO"},
+        "server": {"data_dir": str(tmp_path / "data")}, "only_listed_sources": True, "visitors": {"enabled": False},
+        "sources": sources})
+
+
+_runs = iter(range(1000))
+
+
+async def run(tmp_path, clock, sid, params=None, **kw):
+    cfg = config(tmp_path / f"run{next(_runs)}", **{sid: {"params": params or {}}})  # each call starts with no last-good copy
+    r = Relay(cfg, client=make_client(data=feeds(**kw)), now=clock)
+    await r.refresh(sid)
+    return r.envelope(sid)
+
+
+@pytest.mark.asyncio
+async def test_warnings_keep_the_chosen_counties_and_go_active_at_orange(tmp_path, clock):
+    env = await run(tmp_path, clock, "met_no_warnings", {"counties": ["55", "56"]})
+    d = env["data"]
+    assert [(w["event"], w["colour"]) for w in d["warnings"]] == [("Gale", "orange"), ("Snow", "yellow")]  # red in Vestland, the marine one and the test one are left out
+    assert env["status"] == "active" and env["summary"] == "2 weather warnings: 1 orange, 1 yellow"
+    assert d["warnings"][0]["url"] == "https://www.met.no/x" and d["warnings"][0]["text"] == "Heavy snow expected."
+
+
+@pytest.mark.asyncio
+async def test_sea_warnings_come_only_for_named_areas_and_yellow_alone_is_quiet(tmp_path, clock):
+    env = await run(tmp_path, clock, "met_no_warnings", {"counties": ["56"], "marine_areas": ["vestfjord"]})
+    assert [w["marine"] for w in env["data"]["warnings"]] == [True, False] and env["status"] == "active"
+    env = await run(tmp_path, clock, "met_no_warnings", {"counties": ["56"]})
+    assert env["status"] == "nominal" and [w["colour"] for w in env["data"]["warnings"]] == ["yellow"]
+    env = await run(tmp_path, clock, "met_no_warnings", {"counties": ["55"]}, alerts=metalerts())
+    assert env["status"] == "nominal" and env["summary"] == "No weather warnings in force"
+
+
+@pytest.mark.asyncio
+async def test_warnings_fail_visibly_on_a_wrong_shape(tmp_path, clock):
+    env = await run(tmp_path, clock, "met_no_warnings", {"counties": ["55"]}, alerts={"error": "nope"})
+    assert env["status"] == "unknown" and env["fetch"]["error"] == "unexpected response format"
+
+
+@pytest.mark.asyncio
+async def test_forecast_for_the_owners_place(tmp_path, clock):
+    env = await run(tmp_path, clock, "met_no_forecast")
+    d = env["data"]
+    assert env["status"] == "nominal" and d["now"]["symbol"] == "lightsnow" and d["now"]["wind_dir"] == 200
+    assert d["next_24h"]["min"] <= d["next_24h"]["max"] and d["following_24h"] is not None
+    assert env["summary"].startswith("-4°C, wind 3 m/s; next 24 h")
+
+
+@pytest.mark.asyncio
+async def test_varsom_reports_danger_and_goes_active_at_considerable(tmp_path, clock):
+    env = await run(tmp_path, clock, "nve_varsom", {"avalanche_regions": [3011, 3010, 3009], "counties": ["55"]})
+    d = env["data"]
+    assert [(a["region"], a["today"], a["tomorrow"]) for a in d["avalanche"]] == [("Tromsø", 2, 3), ("Lyngen", 2, 2), ("Nord-Troms", 0, 0)]
+    assert env["status"] == "active" and "considerable" in env["summary"]
+    assert [(w["municipality"], w["name"]) for w in d["flood"]] == [("Kåfjord", "Yellow")] and d["landslide"] == []
+
+
+@pytest.mark.asyncio
+async def test_varsom_is_quiet_when_nothing_is_high_and_names_a_bad_region(tmp_path, clock):
+    quiet = avalanche([(3011, "Tromsø", 2, 2)])
+    env = await run(tmp_path, clock, "nve_varsom", {"avalanche_regions": [3011], "counties": ["55"]}, av=quiet, flood=county_rows([("5501", "Tromsø", 1)]))
+    assert env["status"] == "nominal" and env["summary"] == "avalanche danger up to moderate; no flood or landslide warnings"
+    env = await run(tmp_path, clock, "nve_varsom", {"avalanche_regions": [9999]}, av=quiet)
+    assert env["status"] == "unknown" and "no avalanche region 9999" in env["fetch"]["error"]
+    orange = county_rows([("5546", "Kåfjord", 3)])
+    env = await run(tmp_path, clock, "nve_varsom", {"avalanche_regions": [3011], "counties": ["55"]}, av=quiet, flood=orange)
+    assert env["status"] == "active"
+
+
+def test_an_unquoted_no_in_yaml_still_means_norway():
+    import yaml
+    c = Config.model_validate(yaml.safe_load("location: {name: Tromsø, country: NO, lat: 69.65, lon: 18.96}\nboard: {name: Fyr}"))
+    assert c.location.country == "NO" and c.board.name == "Fyr" and c.board.tagline.startswith("Watch the sky")
+
+
+@pytest.mark.asyncio
+async def test_the_snapshot_carries_the_boards_name(tmp_path, clock):
+    cfg = config(tmp_path, met_no_forecast={})
+    cfg.board.name, cfg.board.tagline = "Fyr", "Følg med på himmelen. Pass på kysten."
+    snap = Relay(cfg, client=make_client(data=feeds()), now=clock).snapshot()
+    assert snap["board"] == {"name": "Fyr", "tagline": "Følg med på himmelen. Pass på kysten.", "brief_title": "Keeper's Log"}
+
+
+def test_the_example_config_validates_and_names_only_known_sources():
+    import yaml
+    from pathlib import Path
+    from fresnel.sources import REGISTRY
+    c = Config.model_validate(yaml.safe_load((Path(__file__).parents[1] / "config.no.example.yaml").read_text(encoding="utf-8")))
+    assert c.location.country == "NO" and set(c.sources) <= set(REGISTRY) and {"met_no_warnings", "nve_varsom", "mil_air"} <= set(c.sources)
+    assert c.board.brief_title == "Fyrvokterens logg"

@@ -160,6 +160,31 @@
       return d.warnings.slice(0, 6).map((w) =>
         row(w.colour ? w.colour.charAt(0).toUpperCase() + w.colour.slice(1) : "Warning", clip(w.title, 70), { url: w.url, tone: !w.colour || w.colour !== "yellow" ? "active" : null }));
     },
+    met_no_warnings(e, d) {
+      if (!d.warnings.length) return [row("MET Norway warnings", "None in force", { url: e.source_url, tone: "ok" })];
+      return d.warnings.slice(0, 6).map((w) =>
+        row(w.colour ? w.colour.charAt(0).toUpperCase() + w.colour.slice(1) : "Warning", `${w.event} · ${clip(w.area, 44)}` + (w.until ? " · until " + w.until.slice(5, 16).replace("T", " ") : ""),
+          { url: w.url, tone: !w.colour || w.colour !== "yellow" ? "active" : null }));
+    },
+    met_no_forecast(e, d) {
+      const dir = (deg) => deg == null ? "" : ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(deg / 45) % 8] + " ";
+      const span = (w) => w ? `${w.min} to ${w.max}°C` + (w.wind_max != null ? ` · wind up to ${w.wind_max} m/s` : "") + (w.precip_mm ? ` · ${w.precip_mm} mm` : "") : "";
+      const rows = [row("Forecast · now", `${d.now.temp}°C` + (d.now.wind != null ? ` · wind ${dir(d.now.wind_dir)}${d.now.wind} m/s` : ""), { url: e.source_url })];
+      if (d.next_24h) rows.push(row("Forecast · next 24 h", span(d.next_24h), { url: e.source_url }));
+      if (d.following_24h) rows.push(row("Forecast · following 24 h", span(d.following_24h), { url: e.source_url }));
+      return rows;
+    },
+    nve_varsom(e, d) {
+      const lvl = (x) => x == null ? "no forecast" : x === 0 ? "not assessed" : ["", "low", "moderate", "considerable", "high", "very high"][x];
+      const rows = d.avalanche.map((a) => {
+        const same = a.today === a.tomorrow;
+        return row(`Avalanche · ${a.region}`, same ? `${lvl(a.today)} (${a.today ?? "–"}/5) today and tomorrow` : `${lvl(a.today)} today · ${lvl(a.tomorrow)} tomorrow`,
+          { url: e.source_url, tone: Math.max(a.today ?? 0, a.tomorrow ?? 0) >= 3 ? "active" : null });
+      });
+      const hazard = (label, items) => items.map((w) => row(`${label} · ${clip(w.municipality, 30)}`, `${w.name}${w.from ? " · " + w.from.slice(5) + (w.to && w.to !== w.from ? " to " + w.to.slice(5) : "") : ""}`, { url: e.source_url, tone: w.level >= 3 ? "active" : null }));
+      if (d.checked_flood && !d.flood.length && !d.landslide.length) rows.push(row("Flood and landslide", "No warnings", { url: e.source_url, tone: "ok" }));
+      return rows.concat(hazard("Flood", d.flood), hazard("Landslide", d.landslide));
+    },
     ea_floods(e, d) {
       if (!d.items.length) return [row("Flood warnings", "None in England", { url: e.source_url, tone: "ok" })];
       return d.items.slice(0, 6).map((i) =>
@@ -1070,6 +1095,14 @@
   }
 
   // ---------- rendering ----------
+  // A deployment can rename the board (config: board). The page ships with Lighthouse's own words, which stay if the relay sends none.
+  function applyBranding(b) {
+    if (!b) return;
+    if (b.name) { document.title = b.name; document.querySelector(".brand h1").textContent = b.name.toUpperCase(); }
+    if (b.tagline) $("tagline").textContent = b.tagline;
+    if (b.brief_title) TITLES.brief = b.brief_title;
+  }
+
   function renderHeader() {
     const s = state.snap;
     const p = s && s.place;
@@ -1204,6 +1237,7 @@
         state.lastOk = new Date(); state.error = null;
       } else if (r.ok) {
         state.snap = await r.json();
+        applyBranding(state.snap.board);
         state.etag = r.headers.get("ETag");
         state.lastOk = new Date(); state.error = null;
         placeNotice(state.snap.place);

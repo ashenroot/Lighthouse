@@ -51,6 +51,11 @@ class Location(Strict):
             out.setdefault(key, found[key])
         return out
 
+    @field_validator("country", mode="before")
+    @classmethod
+    def _norway(cls, v):
+        return "NO" if v is False else v  # YAML 1.1 reads an unquoted NO as false; the only country code that does this is Norway's
+
     @field_validator("county_fips")
     @classmethod
     def _fips(cls, v: str | None) -> str | None:
@@ -102,6 +107,14 @@ class Server(Strict):
     board_dir: str | None = None  # serve the Lighthouse board from this directory at /
     public_url: str | None = None  # where the outside world reaches this relay, used by `fresnel brief-step`
     script_src: list[str] = Field(default_factory=list)  # extra origins the board may load scripts from, such as an analytics beacon
+
+
+class Board(Strict):
+    """What the board calls itself. The defaults are Lighthouse's; a deployment for another country or language can rename it."""
+
+    name: str = Field(default="Lighthouse", min_length=1, max_length=24)
+    tagline: str = Field(default="Watch the sky. Mind the shore.", max_length=80)
+    brief_title: str = Field(default="Keeper's Log", min_length=1, max_length=40)  # the heading of the daily brief panel
 
 
 class Visitors(Strict):
@@ -210,6 +223,7 @@ def _default_push() -> dict[str, PushSlot]:
 class Config(Strict):
     location: Location
     server: Server = Field(default_factory=Server)
+    board: Board = Field(default_factory=Board)
     visitors: Visitors = Field(default_factory=Visitors)
     http: Http = Field(default_factory=Http)
     sources: dict[str, SourceCfg] = Field(default_factory=dict)

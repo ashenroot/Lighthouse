@@ -191,7 +191,7 @@ sources:
 
 A source name that does not exist stops the relay from starting, and the message lists the valid ones.
 
-Two settings change which sources run. A source for one country's feeds (the Great Britain ones) is **off until you list it** under `sources`. And for a relay watching a place outside the US, a top-level `only_listed_sources: true` runs just the sources named under `sources`, so none of the US feeds run and show as unknown:
+Two settings change which sources run. A source for one country's feeds (the Great Britain and Norway ones) is **off until you list it** under `sources`. And for a relay watching a place outside the US, a top-level `only_listed_sources: true` runs just the sources named under `sources`, so none of the US feeds run and show as unknown:
 
 ```yaml
 only_listed_sources: true
@@ -202,7 +202,18 @@ sources:
 
 ### Running outside the US
 
-Set `location.country`, give `lat` and `lon`, set `only_listed_sources: true`, set `visitors.enabled: false` (visitor places are keyed by US ZIP Code, so the board hides its ZIP box), and list the sources you want. [`config.uk.example.yaml`](../fresnel/config.uk.example.yaml) is a working starting point for Great Britain. The aircraft, military aircraft, space weather, cyber, cloud status, internet outage and headline sources work anywhere.
+Set `location.country`, give `lat` and `lon`, set `only_listed_sources: true`, set `visitors.enabled: false` (visitor places are keyed by US ZIP Code, so the board hides its ZIP box), and list the sources you want. [`config.uk.example.yaml`](../fresnel/config.uk.example.yaml) is a working starting point for Great Britain and [`config.no.example.yaml`](../fresnel/config.no.example.yaml) for Norway. `install-region.sh uk|no HOSTNAME` sets either up as a second relay beside an existing install. In YAML, write the Norwegian country code in quotes (`country: "NO"`), because a bare `NO` means false; Fresnel accepts it either way for `location.country`, but not inside lists such as `ioda_outages` countries. The aircraft, military aircraft, space weather, cyber, cloud status, internet outage and headline sources work anywhere.
+
+### `board`
+
+What the board calls itself, for a deployment in another country or language. All three are optional.
+
+```yaml
+board:
+  name: Fyr                                    # the heading and page title (up to 24 characters)
+  tagline: "Følg med på himmelen. Pass på kysten."
+  brief_title: Fyrvokterens logg               # the heading of the daily brief panel
+```
 
 ## `push`
 

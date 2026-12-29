@@ -96,6 +96,10 @@ Each panel belongs to a tab. A tab's badge counts its active panels, and the **A
 | Air & fire | air quality (EPA AirNow monitors with a free key, otherwise modeled), NIFC wildfires | US AQI of 101 or more, an uncontained fire of 100+ acres within 100 km |
 | Tropical | National Hurricane Center | a storm in the basin you watch |
 
+### Norway
+
+A relay for Norway uses MET Norway warnings and forecast and NVE's avalanche, flood and landslide warnings, with the aircraft, military aircraft, space weather and headline sources that work anywhere. See [`config.no.example.yaml`](fresnel/config.no.example.yaml) and [Sources](docs/sources.md#norway).
+
 ### Great Britain
 
 A relay set up for Great Britain (see [Running outside the US](docs/configuration.md#running-outside-the-us)) uses these in place of the US feeds. They are off in a US install unless you list them.

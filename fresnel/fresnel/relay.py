@@ -304,6 +304,7 @@ class Relay:
             "schema": 1,
             "generated_at": iso(now),
             "location": self.config.location.public(),
+            "board": self.config.board.model_dump(),
             "zip_lookup": self.config.visitors.enabled,  # the board hides its ZIP box when visitors cannot look up places
             "panels": panels,
             "sources": sources,

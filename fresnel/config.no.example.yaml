@@ -1,0 +1,63 @@
+# A relay for Norway, shown as "Fyr". Copy to config.yaml and run `fresnel check`. Every option is in config.example.yaml.
+# The board shows a ZIP box only when visitors can look up places, which they cannot outside the US.
+
+location:
+  name: Tromsø
+  country: "NO"                # keep the quotes: YAML reads a bare NO as false
+  lat: 69.65
+  lon: 18.96
+
+board:                         # what the board calls itself; leave this out to keep Lighthouse's own words
+  name: Fyr
+  tagline: "Følg med på himmelen. Pass på kysten."
+  brief_title: Fyrvokterens logg
+
+only_listed_sources: true      # run only the sources named below, none of the US feeds
+
+visitors:
+  enabled: false               # visitor places are keyed by US ZIP Code
+
+http:
+  user_agent: "lighthouse-fresnel (you@example.com)"   # MET Norway asks for a contact address in the User-Agent
+
+sources:
+  met_no_warnings:             # MET Norway weather warnings. Counties: 55 Troms, 56 Finnmark, 18 Nordland, 03 Oslo, 46 Vestland (empty for the whole country)
+    params:
+      counties: ["55", "56"]
+      marine_areas: []         # sea warnings carry no county; add pieces of a coastal area's name to include them
+      active_min_colour: orange
+  met_no_forecast: {}          # the forecast for location above
+  nve_varsom:                  # avalanche danger (regions: 3011 Tromsø, 3010 Lyngen, 3009 Nord-Troms, 3012 Sør-Troms, 3007 Vest-Finnmark), flood and landslide warnings (counties)
+    params:
+      avalanche_regions: [3011, 3010, 3009]
+      counties: ["55"]
+  gdacs_hazards:               # earthquakes, cyclones, floods, volcanoes, drought and wildfire worldwide; events in these countries show at any alert level
+    params:
+      watch_countries: [NOR, SWE, FIN, DNK, ISL, GBR, USA]
+
+  # These work anywhere.
+  adsb_airspace: {}            # the window is centred on location
+  mil_air:
+    params:
+      regions:
+        - {name: Arctic Norway and Barents, lat: 70.5, lon: 24.0, radius_nm: 400}
+        - {name: Norwegian Sea, lat: 67.0, lon: 3.0, radius_nm: 300}
+        - {name: Baltic and Poland, lat: 55.5, lon: 19.0, radius_nm: 300}
+  aviation_weather:
+    params:
+      airports: [ENTC, ENEV, ENDU, ENBO, ENAN, ENGM]   # Tromsø, Evenes, Bardufoss, Bodø, Andøya, Oslo
+  swpc_kp: {}                  # geomagnetic activity: the aurora forecast's raw input
+  swpc_scales: {}
+  cisa_kev: {}
+  service_status: {}
+  ioda_outages:
+    params:
+      countries: ["NO", RU, UA, FI, SE, BY]
+  rss_headlines:
+    params:
+      stale_days: 3
+      feeds:
+        - {name: Barents Observer, url: "https://www.thebarentsobserver.com/?lab_viewport=rss", max_items: 5}
+        - {name: High North News, url: "https://www.highnorthnews.com/en?lab_viewport=rss", max_items: 4, stale_days: 14, max_age_hours: 336}
+        - {name: Forsvarets forum, url: "https://www.forsvaretsforum.no/?lab_viewport=rss", max_items: 5}   # the Armed Forces' own magazine, in Norwegian
+        - {name: NRK, url: "https://www.nrk.no/nyheter/siste.rss", max_items: 4}                            # in Norwegian
