@@ -140,6 +140,14 @@ def compass(x: float, y: float) -> str:
     return names[int(((degrees(atan2(x, y)) + 22.5) % 360) // 45)]
 
 
+def is_military(a: dict) -> bool:
+    """adsb.fi's aircraft database marks military aircraft with bit 0 of dbFlags. It has no flag for other government aircraft."""
+    try:
+        return bool(int(a.get("dbFlags") or 0) & 1)
+    except (TypeError, ValueError):
+        return False
+
+
 class AdsbAirspace(Source):
     id = "adsb_airspace"
     title = "Overhead aircraft (adsb.fi)"
@@ -225,6 +233,7 @@ class AdsbAirspace(Source):
                 "gs": int(a["gs"]) if num(a.get("gs")) else None,
                 "call": clean(a.get("flight"), 8), "reg": clean(a.get("r"), 10), "type": clean(a.get("t"), 4),
                 "squawk": str(a["squawk"]) if a.get("squawk") else None, "flag": str(a.get("emergency") or "none").lower(),
+                "mil": is_military(a),
             })
 
         emergencies = self.emergencies(aircraft)
@@ -237,14 +246,14 @@ class AdsbAirspace(Source):
         for rank, a in enumerate(sorted(in_view, key=lambda a: hypot(a["x"], a["y"]))[:MAX_LISTED]):
             low = a["alt"] is not None and a["alt"] < low_ft
             state = "emergency" if a["hex"] in marked else "loiter" if a["hex"] in looping else "low" if low else "normal"
-            tags = [t for t in (marked.get(a["hex"]), "loiter" if a["hex"] in looping else None, "low" if low else None) if t]
-            listed.append({"i": rank, **{k: a[k] for k in ("u", "v", "x", "y", "alt", "trk", "gs", "call", "reg", "type")}, "state": state, "tags": tags})
+            tags = [t for t in (marked.get(a["hex"]), "loiter" if a["hex"] in looping else None, "low" if low else None, "mil" if a["mil"] else None) if t]
+            listed.append({"i": rank, **{k: a[k] for k in ("u", "v", "x", "y", "alt", "trk", "gs", "call", "reg", "type", "mil")}, "state": state, "tags": tags})
         for e in emergencies + loitering:
             e.pop("hex")
 
         low_count = sum(1 for a in in_view if a["alt"] is not None and a["alt"] < low_ft)
         data = {
-            "width_nm": width, "height_nm": height, "low_ft": low_ft, "count": len(in_view), "low": low_count,
+            "width_nm": width, "height_nm": height, "low_ft": low_ft, "count": len(in_view), "low": low_count, "military": sum(1 for a in in_view if a["mil"]),
             "aircraft": listed, "emergencies": emergencies, "loitering": loitering, "loiter_min": int(self.params["loiter_min"]),
             "map": {"z": plan["z"], "tiles": plan["tiles"], "view": plan["view"], "attribution": basemap.ATTRIBUTION},
         }

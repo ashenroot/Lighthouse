@@ -315,7 +315,7 @@
       const pin = (i) => { if (pinned != null) light(pinned, false); pinned = pinned === i ? null : i; if (pinned != null) light(pinned, true); };
       // Aircraft are triangles pointing along their track; a ring marks the ones that turn the panel active.
       d.aircraft.forEach((a) => {
-        const g = sv("g", { class: "ac " + a.state, transform: `translate(${(a.u * W).toFixed(1)} ${(a.v * H).toFixed(1)})` });
+        const g = sv("g", { class: "ac " + a.state + (a.mil ? " mil" : ""), transform: `translate(${(a.u * W).toFixed(1)} ${(a.v * H).toFixed(1)})` });
         if (a.state === "emergency" || a.state === "loiter") g.append(sv("circle", { class: "halo", r: 17 }));
         g.append(sv("circle", { class: "hit", r: 15 }));
         g.append(sv("polygon", { points: "0,-10 7,8 -7,8", transform: `rotate(${a.trk == null ? 0 : a.trk})` }));
@@ -338,7 +338,7 @@
         h("div", { class: "ac-row ac-head", role: "presentation" }, ["Aircraft", "Type", "Alt", "Speed", "Heading", "From centre"].map((t) => h("span", {}, t))),
         d.aircraft.map((a) => {
           const r = h("div", { class: "ac-row " + a.state, role: "listitem", tabindex: "0", title: [a.reg, a.state === "low" ? "low" : a.state === "emergency" ? "emergency" : a.state === "loiter" ? "circling" : ""].filter(Boolean).join(" · ") || null },
-            h("span", { class: "nm" }, name(a), a.call && a.reg ? h("span", { class: "sub" }, " " + a.reg) : null),
+            h("span", { class: "nm" }, name(a), a.call && a.reg ? h("span", { class: "sub" }, " " + a.reg) : null, a.mil ? h("span", { class: "mil-chip", title: "Flagged military in adsb.fi's aircraft database" }, "MIL") : null),
             h("span", {}, a.type || "—"), h("span", {}, alt(a)), h("span", {}, a.gs == null ? "—" : `${a.gs} kt`),
             h("span", {}, a.trk == null ? "—" : `${String(a.trk).padStart(3, "0")}°`), h("span", {}, where(a)));
           r.addEventListener("pointerenter", () => light(a.i, true));
@@ -366,7 +366,8 @@
         return r;
       };
       const side = [row("Aircraft in view", `${d.count}`, { url: U }),
-        line("low", `Low, below ${d.low_ft.toLocaleString()} ft`, d.low ? `${d.low}` : "None", { url: U, tone: d.low ? null : "ok" })];
+        line("low", `Low, below ${d.low_ft.toLocaleString()} ft`, d.low ? `${d.low}` : "None", { url: U, tone: d.low ? null : "ok" }),
+        line("mil", "Military in view", d.military ? lines(d.aircraft.filter((a) => a.mil).map((a) => `${name(a)}${a.type ? " · " + a.type : ""} · ${detail(a)}`)) : "None", { url: U, tone: d.military ? null : "ok" })];
       [["7500", "hijack"], ["7600", "radio failure"], ["7700", "emergency"]].forEach(([code, word]) => {
         const f = d.emergencies.filter((x) => x.key === code);
         side.push(line(code, `Squawk ${code} (${word})`, f.length ? lines(f.map(detail)) : "None", hit(f.length)));
@@ -386,10 +387,10 @@
       const sv = (tag, attrs) => { const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v)); return n; };
       const ROLE = { tanker: "tankers", transport: "transports", patrol: "patrol and surveillance", fighter: "fighters and bombers", helicopter: "helicopters", other: "other" };
       // One week of hourly averages. The dashed line is the usual level for this hour of the day.
-      const spark = (s) => {
+      const spark = (s, tall) => {
         const W = 300, H = 36, vals = s.trend, top = Math.max(1, s.usual || 0, ...vals.filter((v) => v != null));
         const x = (i) => ((i / (vals.length - 1)) * W).toFixed(1), y = (v) => (H - 2 - ((H - 4) * v) / top).toFixed(1);
-        const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "mil-spark", preserveAspectRatio: "none", role: "img", "aria-label": `${s.name}: military aircraft airborne over the last 14 days` });
+        const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "mil-spark" + (tall ? " tall" : ""), preserveAspectRatio: "none", role: "img", "aria-label": `${s.name}: military aircraft airborne over the last 14 days` });
         if (s.usual != null) svg.appendChild(sv("line", { x1: 0, x2: W, y1: y(s.usual), y2: y(s.usual), class: "usual" }));
         let run = [];
         const flush = () => { if (run.length > 1) svg.appendChild(sv("polyline", { points: run.join(" "), class: "line" })); run = []; };
@@ -410,6 +411,11 @@
         const light = (i, on) => { const m = marks.get(i), r = rows.get(i); if (m) m.classList.toggle("hl", on); if (r) r.classList.toggle("hl", on); };
         const bind = (el, i) => { for (const [on, off] of [["mouseenter", "mouseleave"], ["focus", "blur"]]) { el.addEventListener(on, () => light(i, true)); el.addEventListener(off, () => light(i, false)); } };
         return { marks, rows, bind };
+      };
+      // Date marks under a trend: six evenly spaced points over the 14 days, the last one "now".
+      const days = () => {
+        const now = Date.now(), at = (f) => new Date(now - (1 - f) * 14 * 86400e3).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+        return h("div", { class: "mil-days", "aria-hidden": "true" }, [0, 0.2, 0.4, 0.6, 0.8].map((f) => h("span", {}, at(f))).concat([h("span", {}, "now")]));
       };
       const num0 = (n) => n.toLocaleString();
       const acRow = (a, link) => {
@@ -448,17 +454,27 @@
       };
       const rows = d.surges.map((s) => row(`${s.series}: ${s.what}`, `${s.now} airborne · ${s.usual >= 0.5 ? "usual ~" + s.usual : "usually none"}`, { url: e.source_url, tone: "active" }));
       if (d.learning) rows.push(row("Normal level", `learning · ${d.learned_days} of ${d.need_days} days on file`, { url: e.source_url }));
+      // The first region is featured: its map and its open aircraft list sit side by side with a wide trend beneath.
+      // The worldwide card puts its counts beside a wide trend. Other regions are compact cards with their lists folded.
+      const featured = d.series.find((x) => x.kind !== "world" && x.map);
       const blocks = d.series.map((s) => {
         const roles = Object.entries(s.roles).map(([r, n]) => h("span", { class: "rl r-" + r }, `${n} ${ROLE[r] || r}`));
         const link = linker();
         const map = s.map ? regionMap(s, link) : null;
         const list = s.aircraft.map((a) => acRow(a, link));
-        return h("div", { class: "mil" + (s.hot || s.hot_tankers ? " hot" : "") + (s.kind === "world" ? " world" : "") },
-          row(s.name, `${s.count} airborne` + (s.usual != null ? ` · usual ~${s.usual}` : ""), { url: e.source_url, tone: s.hot ? "active" : null }),
-          roles.length ? h("div", { class: "mil-roles" }, roles) : null,
-          spark(s),
-          map,
-          // Each series' list starts folded; opening it lights the marks on its map by hover.
+        const world = s.kind === "world", feature = s === featured;
+        const head = row(s.name, `${s.count} airborne` + (s.usual != null ? ` · usual ~${s.usual}` : ""), { url: e.source_url, tone: s.hot ? "active" : null });
+        const cls = "mil" + (s.hot || s.hot_tankers ? " hot" : "") + (world ? " world" : "") + (feature ? " feature" : "");
+        if (world) return h("div", { class: cls }, head,
+          h("div", { class: "mil-wtop" }, roles.length ? h("div", { class: "mil-roles col" }, roles) : null, h("div", { class: "mil-wtrend" }, spark(s, true), days())));
+        if (feature) return h("div", { class: cls }, head, roles.length ? h("div", { class: "mil-roles" }, roles) : null,
+          h("div", { class: "mil-two" }, map,
+            h("div", { class: "mil-side" }, h("div", { class: "mil-lhead" }, h("span", {}, "Aircraft"), h("span", {}, `${s.aircraft.length}${s.count > s.aircraft.length ? " of " + s.count : ""}`)),
+              list.length ? h("div", { class: "mil-list" }, list) : h("div", { class: "mil-none" }, "None airborne"),
+              list.length ? h("div", { class: "mil-cap" }, "Hover a row to find it on the map.") : null)),
+          spark(s, true), days());
+        return h("div", { class: cls }, head, roles.length ? h("div", { class: "mil-roles" }, roles) : null, map, spark(s),
+          // A compact card's list starts folded; opening it lights the marks on its map by hover.
           list.length ? fold("mil_" + s.name, "Aircraft", `${s.aircraft.length}${s.count > s.aircraft.length ? " of " + s.count : ""}`, [h("div", { class: "mil-list" }, list)]) : null);
       });
       rows.push(h("div", { class: "mil-grid" }, blocks));

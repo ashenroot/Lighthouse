@@ -293,3 +293,11 @@ async def test_the_gate_file_is_used_when_systemd_provides_a_runtime_folder(tmp_
     mod.hold_off(60)
     await mod.throttled_get(client, "https://opendata.adsb.fi/api/v2/mil")
     assert slept[-1] > 55  # told to stop: nobody asks for a minute
+
+
+@pytest.mark.asyncio
+async def test_military_aircraft_are_flagged_from_the_database_flag(config, clock):
+    _, env = await run(config, clock, [plane("a1", 5, 2, dbFlags=1), plane("a2", -9, 4, dbFlags=8), plane("a3", 12, -8)])
+    d = env["data"]
+    assert [a["mil"] for a in d["aircraft"]] == [True, False, False] and d["military"] == 1  # bit 0 only; the privacy flag (8) is not military
+    assert d["aircraft"][0]["tags"] == ["mil"] and env["status"] == "nominal"  # flagged, not alarming
