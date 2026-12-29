@@ -40,7 +40,9 @@ class EnturDisruptions(Source):
     default_interval = 600
     # datasets: Entur codespaces for the transport authorities you follow (TRO is Troms).
     # Active at a notice of severity active_severity (severe or verySevere) that is in force now.
-    default_params = {"datasets": [], "active_severity": "severe", "max_items": 12, "upcoming_hours": 24}
+    # only_matching: {codespace: [words]} keeps only the notices of that codespace whose text (either language) holds one of the
+    # words, for a national feed such as NSB (Vy) of which you want one region. A notice that names no place does not match.
+    default_params = {"datasets": [], "active_severity": "severe", "max_items": 12, "upcoming_hours": 24, "only_matching": {}}
     needs = ("datasets",)
 
     async def fetch(self) -> Result:
@@ -53,6 +55,7 @@ class EnturDisruptions(Source):
         now = self.ctx.now()
         horizon = now + timedelta(hours=int(self.params["upcoming_hours"]))
         seen: dict[str, dict] = {}
+        narrow = {str(k).upper(): [str(w).lower() for w in v if str(w).strip()] for k, v in dict(self.params["only_matching"]).items()}
         for ds in dict.fromkeys(datasets):
             resp = await self.ctx.client.get(URL, params={"datasetId": ds}, headers={"ET-Client-Name": CLIENT, "Accept": "application/xml"})
             resp.raise_for_status()
@@ -70,6 +73,10 @@ class EnturDisruptions(Source):
                 start, end = _time(el.findtext("s:ValidityPeriod/s:StartTime", namespaces=NS)), _time(el.findtext("s:ValidityPeriod/s:EndTime", namespaces=NS))
                 if (end and end <= now) or (start and start > horizon):
                     continue
+                if narrow.get(ds):
+                    text = " ".join(el.itertext()).lower()
+                    if not any(w in text for w in narrow[ds]):
+                        continue
                 sev = get("Severity")
                 number = get("SituationNumber") or f"{ds}:{len(seen)}"
                 seen.setdefault(number, {

@@ -36,8 +36,13 @@ sources:
       airports: [TOS, BDU, EVE]
   entur_disruptions:           # ferry, bus and train notices from Entur, in Norwegian as published (TRO Troms, FIN Finnmark, NOR Nordland)
     params:
-      datasets: [TRO]
-  fhi_respiratory: {}          # weekly share of lab tests positive for influenza, RSV and COVID-19 (FHI); about two weeks behind
+      datasets: [TRO, NSB]
+      only_matching:           # Vy (NSB) is a national feed: keep the notices that name the north
+        NSB: [Bodø, Fauske, Rognan, "Mo i Rana", Narvik, Nordland, Ofot, Tromsø]
+  fhi_respiratory:             # weekly share of lab tests positive for influenza, RSV and COVID-19 (FHI); about two weeks behind
+    params:
+      links:                   # no open feed for these
+        - {name: Drug shortages (Legemiddelverket), url: "https://www.dmp.no/legemiddelmangel"}
   barentswatch_ais:            # ship traffic from the Coastal Administration's open AIS; needs a free BarentsWatch AIS client (secret: fresnel key set barentswatch)
     params:
       client_id: "you@example.com:lighthouse-no"
@@ -51,6 +56,9 @@ sources:
       areas: ["TROMS"]
       links:                   # grid companies with no open feed
         - {name: "Vissi (Kåfjord)", url: "https://www.vissi.no/strombrudd/"}
+  chokepoints:                 # daily ship transits through sea chokepoints (IMF PortWatch); a sharp drop is a supply-chain signal
+    params:
+      names: [Oresund Strait, Dover Strait, Bosporus Strait, Kerch Strait, Suez Canal, Bab el-Mandeb Strait, Strait of Hormuz]
   gdacs_hazards:               # earthquakes, cyclones, floods, volcanoes, drought and wildfire worldwide; events in these countries show at any alert level
     params:
       watch_countries: [NOR, SWE, FIN, DNK, ISL, GBR, USA]

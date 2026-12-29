@@ -380,3 +380,14 @@ def test_barentswatch_secret_accepts_punctuation_and_explains_a_bad_paste():
             clean(bad, "barentswatch")
     with pytest.raises(KeyFormatError, match="API key"):
         clean("has a space", "eia")
+
+
+@pytest.mark.asyncio
+async def test_entur_only_matching_narrows_one_national_feed(tmp_path, clock):
+    body = sx(notice("A", "normal", summary="Cancelled Bodø–Fauske"), notice("B", "normal", summary="Cancelled Skien–Porsgrunn"),
+              notice("C", "normal", summary="Innstilt", text="Narvik stasjon er stengt"))
+    p = {"datasets": ["NSB"], "only_matching": {"NSB": ["bodø", "Narvik"]}}
+    env = await run_feed(tmp_path, clock, "entur_disruptions", p, {"api.entur.io": body})
+    assert [n["id"] for n in env["data"]["notices"]] == ["A", "C"]
+    env = await run_feed(tmp_path, clock, "entur_disruptions", {"datasets": ["NSB"]}, {"api.entur.io": body})
+    assert len(env["data"]["notices"]) == 3

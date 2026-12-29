@@ -45,7 +45,8 @@ class FhiRespiratory(Source):
     # series: NONSTL is the laboratory surveillance of ordinary clinical samples (thousands of tests a week); STL is the small
     # sentinel series from GP clinics (tens a week).
     # active_at: the share of positive tests, in per cent, that turns the panel active. These are my starting points, not FHI thresholds.
-    default_params = {"series": "NONSTL", "weeks": 8, "active_at": {"Influenza": 10.0, "RSV": 10.0, "COVID-19": 15.0}}
+    # links: [{name, url}] shown as plain link rows, for related pages that have no open feed.
+    default_params = {"series": "NONSTL", "weeks": 8, "active_at": {"Influenza": 10.0, "RSV": 10.0, "COVID-19": 15.0}, "links": []}
 
     async def table(self, table_id: int, weeks: int, narrow: dict) -> dict:
         resp = await self.ctx.client.get(f"{BASE}/{table_id}/query")
@@ -93,4 +94,6 @@ class FhiRespiratory(Source):
                         "active": bool(limit) and last["rate"] >= limit})
         high = [o["illness"] for o in out if o["active"]]
         summary = ", ".join(f"{o['illness']} {o['value']:g}%" for o in out) + (f" · high: {', '.join(high)}" if high else "")
-        return Result(data={"illnesses": out, "series": series}, summary=summary, status="active" if high else "nominal", source_url=PAGE)
+        links = [{"name": str(l["name"])[:40], "url": str(l["url"])} for l in self.params["links"]
+                 if isinstance(l, dict) and l.get("name") and str(l.get("url", "")).startswith("https://")]
+        return Result(data={"illnesses": out, "series": series, "links": links}, summary=summary, status="active" if high else "nominal", source_url=PAGE)

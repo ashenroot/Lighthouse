@@ -243,7 +243,7 @@
       return d.illnesses.map((i) => {
         const dir = i.value > i.previous ? "▲" : i.value < i.previous ? "▼" : "▬";
         return row(i.illness, `${i.value}% ${dir} positive · ${wk(i.week)} · ${i.tests.toLocaleString()} tests`, { url: e.source_url, tone: i.active ? "active" : null });
-      }).concat([row("Source", "MSIS lab database and Reference Laboratory for Influenza, FHI", { url: e.source_url })]);
+      }).concat([row("Source", "MSIS lab database and Reference Laboratory for Influenza, FHI", { url: e.source_url })], (d.links || []).map((l) => row(l.name, "Open page", { url: l.url })));
     },
     gdacs_hazards(e, d) {
       if (!d.events.length) return [row("Global hazards", e.summary, { url: e.source_url, tone: "ok" })];
