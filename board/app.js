@@ -561,14 +561,19 @@
     },
     ioda_outages(e, d) {
       const span = (s) => { const m = Math.floor(s / 60); return m < 90 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} days`; };
-      return d.countries.map((c) => {
+      const one = (c) => {
         const more = c.more ? ` (+${c.more} more)` : "";
         if (c.state === "clear") return row(c.name, "No outage", { url: e.source_url, tone: "ok" });
         if (c.state === "unchecked") return row(c.name, "Not checked", { url: e.source_url, tone: "unknown" });
         if (c.state === "ended") return row(c.name, `Outage ended ${span(c.ended_ago_s)} ago (lasted ${span(c.duration_s)})${more}`, { url: e.source_url });
         const brief = c.state === "running" ? " (under the alert minimum)" : "";
         return row(c.name, `Outage running ${span(c.duration_s)} · ${c.source}${brief}${more}`, { url: e.source_url, tone: c.state === "outage" ? "active" : null });
-      });
+      };
+      const quiet = (c) => c.state === "clear" || c.state === "unchecked";
+      const shown = d.countries.filter((c) => !quiet(c)), rest = d.countries.filter(quiet);
+      if (!rest.length) return shown.map(one);
+      const word = `${rest.length} ${rest.length === 1 ? "country" : "countries"}`;
+      return shown.map(one).concat([fold("ioda_outages", "Internet outages", `${word}${shown.length ? " more" : ""} · no outage`, rest.map(one))]);
     },
     airnow_aqi(e, d) {
       const rows = [row("US AQI", `${d.aqi} · ${d.category} · ${d.dominant}`, { url: e.source_url, tone: e.status === "active" ? "active" : d.aqi <= 50 ? "ok" : null })];
