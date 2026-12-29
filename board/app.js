@@ -145,6 +145,33 @@
     return row(name, day.rank ? `${text} risk` : text, { url: e.source_url, tone: day.active ? "active" : null });
   });
 
+  // The fuller FAA picture (closure windows, delay programs, runways, deicing, en-route programs, planned reroutes). Each part can be
+  // missing on its own; the relay names what it could not read.
+  function faaDetail(e, dt) {
+    if (!dt) return { airports: [], rest: [] };
+    const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const zt = (iso) => { const t = new Date(iso); return isNaN(t) ? "?" : `${t.getUTCDate()} ${mon[t.getUTCMonth()]} ${String(t.getUTCHours()).padStart(2, "0")}:${String(t.getUTCMinutes()).padStart(2, "0")}Z`; };
+    const span = (a, b) => `${zt(a)} to ${zt(b)}`;
+    const rows = [], rest = [];
+    Object.keys(dt.airports || {}).sort().forEach((code) => {
+      const a = dt.airports[code];
+      (a.notices || []).forEach((n) => rows.push(row(`${code} ${n.kind}`, `${clip(n.text, 60)} · ${span(n.start, n.end)}`, { url: e.source_url, stack: true })));
+      if (a.ground_delay) {
+        const g = a.ground_delay;
+        rows.push(row(`${code} delay program`, [g.cause, g.avg != null ? `avg ${g.avg}m` : null, g.max != null ? `max ${g.max}m` : null, span(g.start, g.end), g.center, g.scope].filter(Boolean).join(" · "), { url: g.advisory || e.source_url, stack: true, tone: "active" }));
+      }
+      if (a.config) rows.push(row(`${code} runways`, `in ${a.config.arrival || "?"} · out ${a.config.departure || "?"}` + (a.config.aar != null ? ` · ${a.config.aar}/h` : ""), { url: e.source_url }));
+      if (a.deicing) rows.push(row(`${code} deicing`, `since ${zt(a.deicing.since)}`, { url: e.source_url }));
+    });
+    (dt.enroute || []).forEach((p) => rest.push(row(`En-route ${p.name}`, [p.cause, p.avg != null ? `avg ${p.avg}m` : null, span(p.start, p.end)].filter(Boolean).join(" · "), { url: e.source_url, stack: true })));
+    if (dt.plan && dt.plan.count) {
+      const items = dt.plan.items.map((x) => row(x.time || "", x.text, { url: dt.plan.link || e.source_url }));
+      rest.push(fold("faa_plan", "Planned reroutes", `${dt.plan.count} expected`, items));
+    }
+    if (dt.missing && dt.missing.length) rest.push(row("FAA detail", `unavailable: ${dt.missing.join(", ")}`, { url: e.source_url, tone: "unknown" }));
+    return { airports: rows, rest };
+  }
+
   const RENDER = {
     tfl_status(e, d) {
       const rows = d.trouble.map((l) => row(l.name, l.status + (l.reason ? " · " + clip(l.reason, 70) : ""), { url: e.source_url, tone: "active" }));
@@ -662,7 +689,8 @@
       ];
     },
     faa_airports(e, d) {
-      const own = !d.airports.length ? [] : !d.events.length ? [row(d.airports.join(", "), "No delays", { url: e.source_url, tone: "ok" })] : d.events.map((x) => {
+      const covered = d.detail && d.detail.airports ? (x) => /ground delay|closure/i.test(x.kind) : () => false;  // the detail rows below say this with more
+      const own = !d.airports.length ? [] : !d.events.length ? [row(d.airports.join(", "), "No delays", { url: e.source_url, tone: "ok" })] : d.events.filter((x) => !covered(x)).map((x) => {
         const closure = x.kind.toLowerCase().includes("closure");
         return row(x.airport, `${x.kind}${x.reason && !closure ? ": " + clip(x.reason, 40) : ""}`, { url: e.source_url, tone: closure ? null : "active" });
       });
@@ -671,7 +699,8 @@
       if (n.equipment.length) rows.push(row("Equipment", n.equipment.map((x) => x.airport).join(", "), { url: e.source_url, tone: n.equipment.length >= n.thresholds.equip_active ? "active" : null }));
       if (n.stops.length) rows.push(row("Ground stops", clip(n.stops.map((x) => x.airport).join(", "), 90), { url: e.source_url, tone: c.stops >= n.thresholds.stops_active ? "active" : null }));
       if (n.long_delays.length) rows.push(row("Longest delays", clip(n.long_delays.map((x) => `${x.airport} ${hm(x.minutes)}${x.trend ? " " + x.trend.toLowerCase() : ""}`).join(", "), 90), { url: e.source_url, stack: true }));
-      return own.concat(rows);
+      const more = faaDetail(e, d.detail);
+      return own.concat(more.airports, rows, more.rest);
     },
     aviation_weather(e, d) {
       const one = (a) => {

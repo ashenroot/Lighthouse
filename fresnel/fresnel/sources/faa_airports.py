@@ -5,13 +5,21 @@ delays, and where the cause is equipment) that is reported whether or not your o
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import xml.etree.ElementTree as ET
+from datetime import datetime
+
+import httpx
 
 from .base import Result, Source
 
 URL = "https://nasstatus.faa.gov/api/airport-status-information"
 PAGE = "https://nasstatus.faa.gov/"
+# The JSON the NAS status page itself reads. Undocumented, so a failure here costs only the detail rows (see detail()).
+EVENTS_URL = "https://nasstatus.faa.gov/api/airport-events"
+ENROUTE_URL = "https://nasstatus.faa.gov/api/enroute-events"
+PLAN_URL = "https://nasstatus.faa.gov/api/operations-plan"
 EQUIPMENT_WORDS = ("equip", "outage", "communic", "radar", "frequency")
 
 
@@ -27,6 +35,69 @@ def is_equipment(reason: str | None) -> bool:
     """FAA delay reasons like 'EQ:FAA' and 'TM Initiatives:STOP:EQ' mark equipment problems."""
     low = (reason or "").lower()
     return "eq" in set(re.split(r"[^a-z0-9]+", low)) or any(w in low for w in EQUIPMENT_WORDS)
+
+
+def _when(text: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")) if text else None
+    except (ValueError, AttributeError):
+        return None
+
+
+def airport_detail(events: list, watched: list[str], now: datetime) -> dict:
+    """Per watched airport: closure notices, ground delay program, runway configuration and deicing, from airport-events."""
+    out = {}
+    for a in events:
+        code = str(a.get("airportId") or "").upper()
+        if code not in watched:
+            continue
+        one: dict = {}
+        notices = []
+        for n in [a.get("airportClosure")] + [a.get("freeForm")]:
+            if not n:
+                continue
+            closed = "AP CLSD" in str(n.get("simpleText") or "") or n is a.get("airportClosure")
+            text = str(n.get("text") or "").strip()
+            notices.append({"kind": "closure" if closed else "notice", "text": ("Closed " if closed else "") + text if text else ("Closed" if closed else "NOTAM"),
+                            "start": n.get("startTime"), "end": n.get("endTime"), "notam": n.get("notamNumber")})
+        if notices:
+            one["notices"] = notices
+        g = a.get("groundDelay")
+        if g:
+            miles, fac = g.get("departureScope"), g.get("includedFacilities")
+            one["ground_delay"] = {"cause": g.get("impactingCondition"), "avg": round(g["avgDelay"]) if g.get("avgDelay") is not None else None,
+                                   "max": g.get("maxDelay"), "start": g.get("startTime"), "end": g.get("endTime"), "center": g.get("center"),
+                                   "scope": f"departures within {int(miles)} mi" if miles else (f"{len(fac)} centers" if fac else None), "advisory": g.get("advisoryUrl")}
+        c = a.get("airportConfig")
+        if c:
+            one["config"] = {"arrival": c.get("arrivalRunwayConfig"), "departure": c.get("departureRunwayConfig"), "aar": c.get("arrivalRate")}
+        d = a.get("deicing")
+        if d and (_when(d.get("expTime")) or now) >= now:
+            one["deicing"] = {"since": d.get("eventTime")}
+        if one:
+            out[code] = one
+    return out
+
+
+def enroute_detail(items: list, limit: int) -> list[dict]:
+    """Airspace flow programs: delays imposed on traffic crossing an area, not tied to one airport."""
+    out = []
+    for it in items:
+        p = it.get("airspaceFlowProgram")
+        if p:
+            out.append({"name": p.get("afpName"), "cause": p.get("impactingCondition"), "avg": round(p["avgDelay"]) if p.get("avgDelay") is not None else None,
+                        "start": p.get("startTime"), "end": p.get("endTime"), "lower": p.get("lowerAltitude"), "upper": p.get("upperAltitude")})
+    return out[:limit]
+
+
+def plan_detail(plan: dict) -> dict:
+    """The command center's operations plan: reroutes and programs it expects to need later."""
+    items = []
+    for it in list(plan.get("terminalPlanned") or []) + list(plan.get("enRoutePlanned") or []):
+        text = re.sub(r"\s+EXPECTED$", "", str(it.get("event") or "").lstrip("- ").replace("_", " ")).strip()
+        if text:
+            items.append({"time": it.get("time"), "text": text})
+    return {"link": plan.get("link"), "items": items[:12], "count": len(items)}
 
 
 class FaaAirports(Source):
@@ -76,12 +147,38 @@ class FaaAirports(Source):
                 summary = ("No delays; closure notices posted for " + ", ".join(sorted({e["airport"] for e in events})) if events else "No delays at " + ", ".join(watched)) + tail
             else:
                 summary = f"Nationwide: {c['stops']} ground stop{'s' if c['stops'] != 1 else ''}, {c['long_delays']} long delay{'s' if c['long_delays'] != 1 else ''}"
+        detail = await self.detail(watched)
         return Result(
-            data={"airports": watched, "events": events, "by_airport": per_airport, "national": national},
+            data={"airports": watched, "events": events, "by_airport": per_airport, "national": national, "detail": detail},
             summary=summary,
             status="active" if (disruptive or national["active"]) else "nominal",
             source_url=PAGE,
         )
+
+    async def detail(self, watched: list[str]) -> dict:
+        """The fuller picture from the JSON the status page reads. Each part can fail alone; a failed part is named in `missing`
+        and the board says so, while the XML view above still stands."""
+        parts = {"enroute": ENROUTE_URL, "plan": PLAN_URL}
+        if watched:
+            parts = {"airports": EVENTS_URL, **parts}
+
+        async def get(url: str):
+            resp = await self.ctx.client.get(url, headers={"Accept": "application/json"})
+            resp.raise_for_status()
+            return resp.json()
+
+        got = await asyncio.gather(*(get(u) for u in parts.values()), return_exceptions=True)
+        now, limit = self.ctx.now(), int(self.params["max_listed"])
+        build = {"airports": lambda j: airport_detail(j, watched, now), "enroute": lambda j: enroute_detail(j, limit), "plan": plan_detail}
+        out: dict = {"airports": None, "enroute": None, "plan": None, "missing": []}
+        for name, g in zip(parts, got):
+            try:
+                if isinstance(g, BaseException):
+                    raise g
+                out[name] = build[name](g)
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+                out["missing"].append(name)
+        return out
 
     def national(self, everything: list[dict]) -> dict:
         """Counts across every airport in the feed, not just the watched ones."""

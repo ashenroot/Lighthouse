@@ -765,3 +765,69 @@ async def test_chokepoints_retries_a_transient_gateway_error(config, clock, monk
     r = Relay(config, client=make_client(data=d), now=clock)
     await r.refresh("chokepoints")
     assert r.envelope("chokepoints")["status"] == "nominal" and calls["n"] == 5
+
+
+def faa_json(clock):
+    from datetime import timedelta
+    t = lambda **k: (clock.t + timedelta(**k)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    events = [
+        {"airportId": "MCI", "airportConfig": {"arrivalRunwayConfig": "19L/19R", "departureRunwayConfig": "19L", "arrivalRate": 60},
+         "groundDelay": {"impactingCondition": "wind", "avgDelay": 41.0, "maxDelay": 97, "startTime": t(hours=-1), "endTime": t(hours=5), "center": "ZKC",
+                         "departureScope": 1400.0, "includedFacilities": None, "advisoryUrl": "https://www.fly.faa.gov/adv/x"},
+         "freeForm": {"simpleText": "!MCI 10/001 MCI AD AP CLSD TO F-35 VTOL", "text": "TO F-35 VTOL", "startTime": t(days=-1), "endTime": t(days=300), "notamNumber": 1},
+         "deicing": {"eventTime": t(hours=-3), "expTime": t(hours=10)}},
+        {"airportId": "BNA", "deicing": {"eventTime": t(days=-2), "expTime": t(hours=-1)},
+         "freeForm": {"simpleText": "!BNA 10/002 BNA RWY 2L CLSD", "text": "RWY 2L CLSD", "startTime": t(hours=-2), "endTime": t(hours=2), "notamNumber": 2}},
+        {"airportId": "DEN", "airportClosure": {"text": "DLY 0700-1415", "startTime": t(hours=1), "endTime": t(days=2), "notamNumber": 3}},
+    ]
+    enroute = [{"airspaceFlowProgram": {"afpName": "FCAMC1", "impactingCondition": "airspace volume", "avgDelay": 109.6, "startTime": t(hours=-1), "endTime": t(hours=9), "lowerAltitude": "000", "upperAltitude": "600"}}, {"other": 1}]
+    plan = {"link": "https://www.fly.faa.gov/adv/plan", "terminalPlanned": [], "enRoutePlanned": [{"time": "AFTER 0200", "event": "-FLL_OPF_VIA_PLUMP EXPECTED"}]}
+    return {"/api/airport-events": events, "/api/enroute-events": enroute, "/api/operations-plan": plan}
+
+
+@pytest.mark.asyncio
+async def test_faa_detail_reads_closures_programs_runways_deicing_and_en_route(config, clock):
+    config.sources["faa_airports"] = SourceCfg(params={"airports": ["mci", "bna", "den"]})
+    r = Relay(config, client=make_client(data={**feeds(), **faa_json(clock)}), now=clock)
+    await r.refresh("faa_airports")
+    d = r.envelope("faa_airports")["data"]["detail"]
+    assert d["missing"] == []
+    mci = d["airports"]["MCI"]
+    assert mci["notices"][0]["kind"] == "closure" and mci["notices"][0]["text"] == "Closed TO F-35 VTOL"
+    assert mci["ground_delay"]["avg"] == 41 and mci["ground_delay"]["center"] == "ZKC" and mci["ground_delay"]["scope"] == "departures within 1400 mi"
+    assert mci["ground_delay"]["advisory"] == "https://www.fly.faa.gov/adv/x"
+    assert mci["config"] == {"arrival": "19L/19R", "departure": "19L", "aar": 60} and "since" in mci["deicing"]
+    assert d["airports"]["BNA"]["notices"][0]["kind"] == "notice" and "deicing" not in d["airports"]["BNA"]  # not a closure; deicing already expired
+    assert d["airports"]["DEN"]["notices"][0]["text"] == "Closed DLY 0700-1415"
+    assert d["enroute"] == [{"name": "FCAMC1", "cause": "airspace volume", "avg": 110, "start": d["enroute"][0]["start"], "end": d["enroute"][0]["end"], "lower": "000", "upper": "600"}]
+    assert d["plan"]["items"] == [{"time": "AFTER 0200", "text": "FLL OPF VIA PLUMP"}] and d["plan"]["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_faa_detail_fails_one_part_at_a_time_and_never_changes_the_status(config, clock):
+    base = faa_json(clock)
+    ok = Relay(config, client=make_client(data={**feeds(), **base}), now=clock)
+    await ok.refresh("faa_airports")
+    broken = {**base, "/api/enroute-events": httpx.Response(500), "/api/operations-plan": "<html>not json</html>"}
+    r = Relay(config, client=make_client(data={**feeds(), **broken}), now=clock)
+    await r.refresh("faa_airports")
+    env = r.envelope("faa_airports")
+    assert env["data"]["detail"]["missing"] == ["enroute", "plan"] and env["data"]["detail"]["airports"]["MCI"]["config"]["aar"] == 60
+    assert env["status"] == ok.envelope("faa_airports")["status"] and env["summary"] == ok.envelope("faa_airports")["summary"]
+
+
+@pytest.mark.asyncio
+async def test_faa_detail_skips_the_airport_feed_when_no_airports_are_listed(config, clock):
+    config.sources["faa_airports"] = SourceCfg(params={})
+    seen = []
+
+    def spy(name):
+        def handler(request):
+            seen.append(request.url.path)
+            return faa_json(clock)[name]
+        return handler
+    data = {**feeds(), **{p: spy(p) for p in faa_json(clock)}}
+    r = Relay(config, client=make_client(data=data), now=clock)
+    await r.refresh("faa_airports")
+    assert "/api/airport-events" not in seen and {"/api/enroute-events", "/api/operations-plan"} <= set(seen)
+    assert r.envelope("faa_airports")["data"]["detail"]["airports"] is None

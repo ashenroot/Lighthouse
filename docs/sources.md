@@ -216,6 +216,14 @@ Ground stops, ground delay programs, delays and closures from the FAA's NAS stat
 
 The feed may not carry a blanket nationwide stop issued as an advisory; it shows the airports the FAA lists.
 
+**Detail.** The XML above has no closure times, runway data or deicing, so the source also reads three JSON feeds that the NAS status page itself uses (`/api/airport-events`, `/api/enroute-events`, `/api/operations-plan`):
+
+- **Your airports:** closure notices with their NOTAM text and start and end times; the ground delay program with its cause, average and maximum delay, window, control center, scope and a link to the FAA advisory; the runway configuration in use with the arrival rate per hour; and deicing that has started and not yet expired. These replace the plain program and closure rows for an airport.
+- **En-route programs:** airspace flow programs (delays on traffic crossing an area), up to `max_listed`, with cause, average delay and window.
+- **Planned reroutes:** the command center's operations plan, folded.
+
+These feeds are undocumented and the FAA publishes no terms for them, so they can change without notice. Each part fails alone: a part that cannot be read is named on the panel ("FAA detail unavailable: enroute") while the XML view and the panel's status carry on unchanged. Ground stops and arrival and departure delays at your airports still come from the XML, since I have not seen their JSON shape. The airport feed is only requested when you list airports.
+
 The FAA's content network rejects many hosting providers' address ranges. See [When a feed blocks your server](#when-a-feed-blocks-your-server).
 
 ### `aviation_weather` — Airport weather (panel: Airports & weather)
