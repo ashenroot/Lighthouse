@@ -370,3 +370,13 @@ async def test_barentswatch_ais_needs_its_secret_and_reports_a_refused_login(tmp
     bad = {**AIS_PARAMS, "areas": [{"name": "x", "lat": 1, "lon": 1, "radius_nm": 900}]}
     env = await run_feed(tmp_path, clock, "barentswatch_ais", bad, ais_hosts([]))
     assert env["status"] == "unknown"
+
+
+def test_barentswatch_secret_accepts_punctuation_and_explains_a_bad_paste():
+    from fresnel.keys import KeyFormatError, clean
+    assert clean("s3cret!value+x/=", "barentswatch") == "s3cret!value+x/="
+    for bad, word in (("", "empty"), ("short", "5 characters"), ("two words here", "space")):
+        with pytest.raises(KeyFormatError, match=word):
+            clean(bad, "barentswatch")
+    with pytest.raises(KeyFormatError, match="API key"):
+        clean("has a space", "eia")

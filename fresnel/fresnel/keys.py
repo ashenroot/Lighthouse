@@ -71,6 +71,10 @@ def key_origin(name: str, data_dir: str) -> str | None:
 def clean(value: str, name: str = "") -> str:
     value = value.strip()
     if not _valid(name).fullmatch(value):
+        if name in KEYS and KEYS[name].secret:
+            why = ("it is empty" if not value else f"it is {len(value)} characters long, which is outside 8 to 200" if not 8 <= len(value) <= 200
+                   else "it contains a space or a character that is not plain printable ASCII, often from a paste that picked up extra text")
+            raise KeyFormatError(f"that does not look like a client secret: {why}")
         raise KeyFormatError("that does not look like an API key (8 to 200 letters, digits, dashes or underscores, no spaces)")
     return value
 
