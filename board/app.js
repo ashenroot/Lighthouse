@@ -1053,7 +1053,7 @@
     const ids = orderedIds(buildModel(state.snap));
     ids.splice(ids.indexOf(from), 1);
     ids.splice(ids.indexOf(to), 0, from);
-    prefs.order = ids; savePrefs(); render();
+    prefs.order = ids; state.repack = true; savePrefs(); render();
   }
 
   function move(id, dir) {
@@ -1063,7 +1063,7 @@
     const all = orderedIds(buildModel(state.snap));
     const x = all.indexOf(vis[i]), y = all.indexOf(vis[j]);
     [all[x], all[y]] = [all[y], all[x]];
-    prefs.order = all; savePrefs(); render();
+    prefs.order = all; state.repack = true; savePrefs(); render();
   }
 
   function toggle(id) {
@@ -1139,22 +1139,44 @@
     box.replaceChildren(det);
   }
 
-  // Pack panels into the shortest column, so a short panel next to a tall one does not leave a gap. The grid has
-  // 4px rows; each panel spans the rows its height needs (plus the 16px gap), and "dense" placement fills the highest free slot.
-  // A panel's height changes when a group is folded or data refreshes, so each one is watched. Without ResizeObserver
-  // the plain grid layout stays.
-  const packer = typeof ResizeObserver === "function" ? new ResizeObserver((entries) => entries.forEach((en) => spanOf(en.target))) : null;
-  function spanOf(el) {
-    el.style.gridRowEnd = "span " + Math.max(1, Math.ceil((el.getBoundingClientRect().height + 16) / 4));
+  // Pack panels into columns so a short panel next to a tall one leaves no gap. Each panel is given a column once (the
+  // shortest at that moment) and keeps it across refreshes, folding and hiding; only a new tab, a reorder or a change in the
+  // number of columns deals the columns out again. A panel whose height changes therefore moves only the panels beneath it in
+  // its own column, and nothing jumps to another column. Rows are 4px units, and each panel spans the rows its height needs
+  // plus the 16px gap. Without ResizeObserver the plain grid layout stays.
+  let pack = null;
+  const packer = typeof ResizeObserver === "function" ? new ResizeObserver(() => placePanels()) : null;
+  const shownPanels = () => [...$("panels").querySelectorAll(":scope > .panel")].filter((el) => !el.hidden);
+  const columnCount = () => Math.max(1, getComputedStyle($("panels")).gridTemplateColumns.split(" ").filter(Boolean).length);
+  function placePanels() {
+    if (!pack) return;
+    const ends = new Array(pack.n).fill(0);
+    shownPanels().forEach((el) => {
+      const span = Math.max(1, Math.ceil((el.getBoundingClientRect().height + 16) / 4));
+      if (el.classList.contains("wide")) {
+        const top = Math.max(...ends);
+        el.style.gridColumn = "1 / -1"; el.style.gridRow = `${top + 1} / span ${span}`;
+        ends.fill(top + span);
+        return;
+      }
+      let c = pack.col[el.id];
+      if (c === undefined || c >= pack.n) { c = ends.indexOf(Math.min(...ends)); pack.col[el.id] = c; }
+      el.style.gridColumn = String(c + 1); el.style.gridRow = `${ends[c] + 1} / span ${span}`;
+      ends[c] += span;
+    });
   }
-  function packPanels() {
+  function packPanels(tab, fresh) {
     const box = $("panels");
     if (!packer) return;
     packer.disconnect();
-    const panels = [...box.querySelectorAll(":scope > .panel")];
+    const n = columnCount();
+    if (fresh || !pack || pack.tab !== tab || pack.n !== n) pack = { tab, n, col: {} };
+    const panels = shownPanels();
     box.classList.toggle("packed", panels.length > 0);
-    panels.forEach((el) => { spanOf(el); packer.observe(el); });
+    placePanels();
+    panels.forEach((el) => packer.observe(el));
   }
+  window.addEventListener("resize", () => { if (pack && columnCount() !== pack.n) packPanels(pack.tab, false); });
 
   // ---------- rendering ----------
   // A deployment can rename the board (config: board). The page ships with Lighthouse's own words, which stay if the relay sends none.
@@ -1222,7 +1244,7 @@
     $("panels").replaceChildren(...(mine.length && !state.visible.length
       ? [h("div", { class: "empty wide-note" }, "Every panel in this tab is hidden. Click its tile above to show it again.")]
       : mine.map((id, i) => panelEl(model[id], snap, i))));
-    packPanels();
+    packPanels(current, state.repack); state.repack = false;
     if (model.relay && (current === "relay" || current === "all") && !state.metricsLoading && (!state.metrics || Date.now() - state.metrics.at > 120000)) loadMetrics();
     renderSetup(snap.setup || []);
     $("relay-info").textContent = `Fresnel relay · schema ${snap.schema} · ${Object.keys(snap.sources).length} sources`;
