@@ -356,8 +356,11 @@ def adsb_feed(rows=None, clock=None, now_offset_s=0, seen_requests=None, shape="
     return handler
 
 
+GDACS_FEED = '<?xml version="1.0"?><rss version="2.0" xmlns:gdacs="http://www.gdacs.org"><channel></channel></rss>'
+
+
 def feeds() -> dict:
-    return {**status_feeds(), "opendata.adsb.fi": lambda request: (adsb_feed([], shape="aircraft") if "/lat/" in request.url.path else adsb_feed([{"hex": "ae57d1", "t": "C30J", "lat": 30.0, "lon": -90.0, "alt_baro": 19000, "seen_pos": 0.2}]))(request),
+    return {**status_feeds(), "www.gdacs.org": GDACS_FEED.replace("</channel>", "<item><pubDate>Mon, 12 Oct 2026 07:25:32 GMT</pubDate><gdacs:eventtype>EQ</gdacs:eventtype><gdacs:alertlevel>Green</gdacs:alertlevel></item></channel>"), "opendata.adsb.fi": lambda request: (adsb_feed([], shape="aircraft") if "/lat/" in request.url.path else adsb_feed([{"hex": "ae57d1", "t": "C30J", "lat": 30.0, "lon": -90.0, "alt_baro": 19000, "seen_pos": 0.2}]))(request),
         "api.weather.gov": {
             "features": [
                 {"properties": {"id": "a1", "event": "Flood Watch", "severity": "Minor",

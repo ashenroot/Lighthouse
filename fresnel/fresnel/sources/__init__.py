@@ -24,6 +24,7 @@ from .grid_operators import GridOperators
 from .ea_floods import EaFloods
 from .fcdo_travel_advice import FcdoTravelAdvice
 from .fsa_alerts import FsaAlerts
+from .gdacs_hazards import GdacsHazards
 from .met_office_warnings import MetOfficeWarnings
 from .mil_air import MilAir
 from .tfl_status import TflStatus
@@ -54,7 +55,7 @@ REGISTRY: dict[str, type[Source]] = {
         NwsAlerts, OpenFema, UsgsQuakes, FaaAirports, AviationWeather, AdsbAirspace, MilAir, CdcWastewater,
         FdaRecalls, CpscRecalls, CisaKev, SwpcKp, SwpcScales, NhcStorms,
         OdinOutages, Doe202c, NercAlerts, GridOperators, Chokepoints, AirQuality, NifcWildfires, FdicFailures, FederalRegister, SpcStormReports, RssHeadlines, IodaOutages, AviationForecast, SpcOutlook, EiaFuelPrices,
-    AirNowAqi, EiaGridDemand, CdcHospitalLoad, FdaDrugShortages, CbpBorderWaits, StbRailService, ServiceStatus,
+    AirNowAqi, EiaGridDemand, CdcHospitalLoad, FdaDrugShortages, CbpBorderWaits, StbRailService, ServiceStatus, GdacsHazards,
         # the Water panel reads in this order; river_stages comes before usgs_gauges, which leaves out gauges it already shows
         WpcRainfallOutlook, RiverStages, UsgsGauges, Drought,
         # Great Britain

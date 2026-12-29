@@ -28,6 +28,9 @@ sources:
   uk_grid: {}
   ukhsa_respiratory: {}
   fsa_alerts: {}
+  gdacs_hazards:                # earthquakes, cyclones, floods, volcanoes, drought and wildfire worldwide; events in these countries show at any alert level
+    params:
+      watch_countries: [GBR, USA, KEN, FRA, ESP, ITA, DEU, BEL, DNK, IRL, NLD, NOR]
   fcdo_travel_advice:           # Foreign Office advice for the countries someone travels to: the last part of each gov.uk/foreign-travel-advice/<country> address
     params:
       countries: [usa, kenya, france, spain, italy]

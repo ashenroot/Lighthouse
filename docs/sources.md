@@ -636,6 +636,20 @@ Goes **active** when a storm is in a basin you watch. Storms elsewhere are liste
 |---|---|---|
 | `basins` | `[al]` | `al` Atlantic, `ep` eastern Pacific, `cp` central Pacific. |
 
+### `gdacs_hazards` — Global hazards (panel: Global hazards)
+
+Earthquakes, tropical cyclones, floods, volcanoes, droughts and wildfires worldwide, from GDACS, the Global Disaster Alert and Coordination System run by the United Nations and the European Commission. Default interval 30 minutes. No key. GDACS rates each event green, orange or red by its likely humanitarian impact, and most events are green, so the panel lists only orange and red events, plus an event at any level in a country you watch or within `near_km` of home. Events GDACS no longer marks as current, or not updated in `window_days`, are dropped.
+
+Goes **active** for a red alert anywhere, for an orange cyclone, flood or volcano anywhere, and for an orange alert of any type in a watched country or near home. Orange earthquakes (every week or two) and orange droughts and wildfires (they last months) are listed but do not turn the panel active on their own. Fails visibly when the feed is unreadable or empty.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `window_days` | `7` | Events not updated in this many days are dropped. |
+| `watch_countries` | none | Three-letter country codes (USA, GBR, KEN). Their events show at any alert level. |
+| `near_km` | `500` | Distance from `location` inside which an event shows at any alert level. |
+| `active_types` | `[TC, FL, VO]` | Event types whose orange alerts turn the panel active (EQ, TC, FL, VO, DR, WF). |
+| `max_items` | `15` | Most events listed. |
+
 ## Great Britain
 
 These sources are off in a US install until you list them under `sources`, and a relay for Great Britain is described in [Running outside the US](configuration.md#running-outside-the-us). None needs a key. The Met Office, Environment Agency, Elexon, UKHSA, Food Standards Agency and GOV.UK data is published under the Open Government Licence; the Met Office asks that each warning links back to its own page, which the panel does.

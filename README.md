@@ -142,6 +142,7 @@ A relay set up for Great Britain (see [Running outside the US](docs/configuratio
 
 | Panel | Feeds | Turns active when |
 |---|---|---|
+| Global hazards | GDACS (UN and European Commission): earthquakes, cyclones, floods, volcanoes, drought and wildfire worldwide, with the countries you list at every alert level | a red alert, an orange cyclone, flood or volcano, or an orange alert in a watched country |
 | Internet outages | IODA (Georgia Tech), for the countries you list | a watched country has an internet outage event still running |
 | Headlines | RSS feeds you choose (BBC and NPR by default) | never active; a stale feed shows as stale |
 

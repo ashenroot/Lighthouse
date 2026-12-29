@@ -13,9 +13,9 @@
   const TITLES = {
     brief: "Keeper's Log", local: "Local", water: "Water", airfire: "Air & fire", transport: "Airports & weather", airspace: "Local airspace", military: "Military aircraft", relay: "Relay", grid: "Power grid", supply: "Supply chain", finance: "Finance", federal: "Federal actions", headlines: "Headlines",
     space: "Space weather", threat: "Threat level", transit: "Transit & roads", tropical: "Tropical", cyber: "Cyber", health: "Health",
-    recalls: "Recalls", travel: "Travel advice", geo: "Internet outages", cloud: "Cloud & services",
+    recalls: "Recalls", travel: "Travel advice", hazards: "Global hazards", geo: "Internet outages", cloud: "Cloud & services",
   };
-  const DEFAULT_ORDER = ["brief", "threat", "transit", "local", "water", "airfire", "transport", "airspace", "military", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "travel", "geo", "headlines"];
+  const DEFAULT_ORDER = ["brief", "threat", "transit", "local", "water", "airfire", "transport", "airspace", "military", "grid", "supply", "finance", "federal", "space", "tropical", "cyber", "cloud", "health", "recalls", "travel", "hazards", "geo", "headlines"];
   // Tabs group the panels by theme. A panel that is in no group still appears, under "Other", so a new source is never hidden.
   // The Keeper's Log (brief) is pinned above the tabs. The "All" tab is the whole board in one page.
   const GROUPS = [
@@ -24,7 +24,7 @@
     { id: "relay", label: "Relay", panels: ["relay"] },
     { id: "infra", label: "Infrastructure", panels: ["grid", "supply", "finance", "federal", "cyber", "cloud", "space"] },
     { id: "health", label: "Health", panels: ["health", "recalls"] },
-    { id: "world", label: "World", panels: ["travel", "geo", "headlines"] },
+    { id: "world", label: "World", panels: ["travel", "hazards", "geo", "headlines"] },
   ];
   const STATE_TEXT = { nominal: "● NOMINAL", active: "▲ ACTIVE", unknown: "? UNKNOWN", info: "ℹ INFO" };
   const SEVERITY = { Unknown: 0, Minor: 1, Moderate: 2, Severe: 3, Extreme: 4 };
@@ -181,6 +181,15 @@
         const dir = i.value > i.previous ? "▲" : i.value < i.previous ? "▼" : "▬";
         return row(i.illness, `${i.value} ${dir} ${i.unit} · week of ${i.date}` + (i.revisable ? " (may be revised)" : ""), { url: e.source_url, tone: i.active ? "active" : null });
       });
+    },
+    gdacs_hazards(e, d) {
+      if (!d.events.length) return [row("Global hazards", e.summary, { url: e.source_url, tone: "ok" })];
+      const one = (x) => {
+        const near = x.relevant && x.distance_km != null && x.distance_km < 2000 ? `${x.distance_km} km away` : "";
+        const detail = [x.level, clip(x.country, 28), clip(x.severity, 34), near, x.date.slice(5)].filter(Boolean).join(" · ");
+        return row(x.type_label, detail, { url: x.url, tone: x.active ? "active" : null });
+      };
+      return quietFold("gdacs_hazards", "Other alerts", "alerts", d.events, (x) => x.active, one);
     },
     fcdo_travel_advice(e, d) {
       const hot = (c) => c.countrywide || c.recent;

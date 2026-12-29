@@ -59,7 +59,7 @@ class FcdoTravelAdvice(Source):
         }
 
     async def fetch(self) -> Result:
-        slugs = [str(s).strip().lower() for s in self.params["countries"] if str(s).strip()]
+        slugs = list(dict.fromkeys(str(s).strip().lower() for s in self.params["countries"] if str(s).strip()))  # a country listed twice shows once
         countries = await asyncio.gather(*(self._one(s) for s in slugs))
         since = (self.ctx.now() - timedelta(days=int(self.params["active_days"]))).strftime("%Y-%m-%d")
         for c in countries:
